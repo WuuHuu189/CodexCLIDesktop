@@ -2,7 +2,7 @@
 
 一个面向 Windows 的现代 Codex CLI 图形工作台。它不重新实现 Agent、模型调用或工具执行器，而是由 Electron 主进程启动本机官方 `codex app-server`，通过当前版本生成的 JSON-RPC 协议绑定驱动真实会话、回合、工具事件、审批、配置与历史记录。
 
-当前交付版本：`0.4.2`  
+当前交付版本：`0.4.3`  
 已验证内核：`codex-cli 0.179.0`（Windows x64）  
 最近更新：2026-12-25
 
@@ -19,15 +19,15 @@
 已生成的 Windows 安装器：
 
 ```text
-release\Codex-CLI-Desktop-0.4.2-x64-Setup.exe
+release\Codex-CLI-Desktop-0.4.3-x64-Setup.exe
 ```
 
 - 大小：约 123 MB（NSIS，x64）
-- SHA-256：`A4722EA95C9008DB2D46298DC3907FE2BB7C8C1D5852ACD4E16A2B4588F66F3C`
+- SHA-256：`7109EF8567C03D3A43174E0CA03D97FF344EDBFFE8D3993C4D99049D51CCEF17`
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
-- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.4.2-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
-- 分享包大小约 123 MB，SHA-256：`BCC5BFA2AB77EBB0252E979F83C825FDD849FD2C11F7AE8EA36B3C2EB8711498`。
+- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.4.3-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
+- 分享包大小约 123 MB，SHA-256：`2F2175B7292732156DFA22AB001C88C8FAF0A017469DEA4BF48871E1731CB9DF`。
 
 应用首次启动会自动寻找官方 Codex CLI，并直接使用其原有 `CODEX_HOME`、登录状态、配置、会话与 Skills，不需要重新登录或导入会话。
 
@@ -80,7 +80,7 @@ npm run protocol:generate # 从本机官方 CLI 重新生成协议绑定与 Sche
 4. GitHub Actions 会校验标签和说明、运行单元测试/构建/UI 冒烟、生成 NSIS、blockmap、`latest.yml`、校验 SHA-512 与资产名，然后先上传到草稿 Release，最后正式发布。
 5. 已安装 `0.4.2` 及更高版本的用户会在检查更新时看到本次简介，并可在应用内下载和重启安装。
 
-`0.4.2` 是引导版本：旧版 `0.4.1` 及更早版本没有更新器，需要先手动安装一次 `0.4.2`。首次使用 Actions 前，需要由仓库所有者创建公开的 GitHub 仓库并配置推送权限；客户端只读取公开 Releases，不需要把任何令牌写进安装包。
+`0.4.2` 是引导版本：旧版 `0.4.1` 及更早版本没有更新器，需要先手动安装一次 `0.4.2` 或更高版本。当前发布仓库为公开仓库 `WuuHuu189/CodexCLIDesktop`；客户端只读取公开 Releases，不需要把任何令牌写进安装包。
 
 ## 本机调研结论
 
@@ -120,7 +120,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 
 1. App Server 使用 stdio 上的 JSON Lines；请求与响应采用 `{ id, method, params }` / `{ id, result | error }`，通知为 `{ method, params }`。消息体不需要 `jsonrpc` 字段。
 2. 客户端先发送 `initialize`，声明 `experimentalApi: true`、`requestAttestation: false`、`requiredHumanApproval: true`，再发送 `initialized`。
-3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.4.2)`。
+3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.4.3)`。
 4. 主题/流式事件由 `item/started`、`item/completed`、`item/agentMessage/delta`、`item/commandExecution/outputDelta`、`item/reasoning/*`、`turn/diff/updated`、`turn/completed` 等通知提供。
 5. 审批是服务端发起的请求：主路径为 `item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/permissions/requestApproval`、`item/tool/requestUserInput`、`mcpServer/elicitation/request`；适配层也保留 `execCommandApproval`、`applyPatchApproval` 兼容。
 6. 会话管理使用 `thread/start`、`thread/read`、`thread/list`、`thread/resume`、`thread/fork`、`thread/name/set`、`thread/archive`、`thread/unarchive`、`thread/delete`、`thread/search`、`thread/turns/list`。
@@ -246,6 +246,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | 命令审批 | 已实现 | 命令原文、审批原因、cwd、官方 `availableDecisions` |
+| 超长命令审批 | 已实现 | 审批卡片不收缩；右侧显示可拖动竖向滚动条，支持滚轮、点击轨道与键盘滚动；滚到底部后完整显示全部审批按钮 |
 | 允许一次/本会话允许/拒绝/取消 | 已实现 | 严格返回官方 decision 枚举；对象型 execpolicy/network 选项原样回传 |
 | 文件修改审批 | 已实现 | 展示 `itemId` 对应变更与 Diff，可逐项展开 |
 | 额外权限审批 | 已实现 | 区分回合/会话范围；拒绝时授予空权限集合，不扩大权限 |
@@ -329,11 +330,11 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | `npm test` | 11 个测试文件、40 项通过；新增更新状态文案、Release 说明归一化、GitHub 更新错误映射与更新服务状态机测试，并保留 citation、主题色、背景色、Diff 与线程 reducer 覆盖 |
 | `npm run test:integration` | 通过；真实 `codex.exe 0.179.0`：initialize、model/list、account/read、config/read、permissionProfile/list、project/list、thread/list、skills/list、experimentalFeature/list、server/diagnostics、thread/start 及重命名/归档/恢复/删除均成功 |
 | `npm run test:service` | 6 项通过；真实 `CodexService`：握手、bootstrap、项目更新/删除、会话启动/设置/读取/归档/恢复/删除、同一线程重复/并发 resume、重连后恢复、跨客户端写锁中文提示、归档会话发送错误识别与恢复后继续、设置盘点、诊断 |
-| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增发现更新、查看 Release 说明、下载进度、重启安装等断言；保留归档恢复、citation 渲染与打开、背景图、分栏、通知等覆盖；20 张截图 |
+| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增超长审批命令行、自定义竖向滚动条真实拖拽及滚到底部显示全部按钮断言；保留更新、归档恢复、citation、背景图、分栏、通知等覆盖；22 张截图 |
 | `npm run verify:update` | 通过；确认 `latest.yml`、`app-update.yml`、安装器资产名、blockmap、Release 说明、ASAR 版本与 SHA-512 全部一致 |
 | Windows 目录打包 | 通过；`release\win-unpacked`，`app.asar` 约 9.8 MB，仅含 13 个打包路径/资源 |
 | Windows NSIS 安装包 | 通过；生成约 123 MB 安装器及 blockmap |
-| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.4.2-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
+| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.4.3-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
 
 测试隔离原则：真实 App Server 测试使用临时/工作区内独立 `CODEX_HOME`，没有复制用户 `auth.json`，没有改动原始 `.codex/config.toml`、安装或会话数据库；临时目录在测试后清理。
 
@@ -432,6 +433,14 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 - **错误处理**：GitHub 限流、断网、404 与更新配置缺失均转换为中文提示；详细日志写入应用日志目录的 `updater.log`。
 - **数据安全**：更新器不在客户端内嵌 GitHub 令牌，不修改 `CODEX_HOME`、认证、配置、会话、项目或本地界面偏好。
 
+### 0.4.3 更新：审批长命令竖向滚动条
+
+- **修复按钮被裁掉**：审批卡片作为纵向 Flex 子项不再被压缩，超长命令会保留完整内容高度，避免 `overflow: hidden` 直接裁掉底部操作区。
+- **自定义竖向拖动条**：审批堆栈超过 42vh 时，右侧显示独立轨道和高亮滑块；可按住滑块上下拖动，也可点击轨道跳转。
+- **多种滚动方式**：支持鼠标滚轮、聚焦审批区后的键盘方向键、`PageUp` / `PageDown`；原生滚动条隐藏，避免与自定义滑块重复。
+- **滚到底部显示按钮**：拖动滑块到最下方后，“允许一次”“本会话允许”“拒绝”“取消任务”等操作完整出现在审批区底部；短命令不显示滚动条。
+- **验证**：UI 冒烟测试实际拖动自定义滑块，断言初始按钮在视口下方、`aria-valuenow` 到 100、滑块位于轨道底部且全部按钮进入可见区域。
+
 其他已知事项：
 
 - 安装包未签名，正式分发应配置 EV/OV 证书与时间戳。
@@ -501,3 +510,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 ![设置中心：版本与 GitHub 更新说明](docs/screenshots/19-update-settings-dark.png)
 
 ![更新下载完成后正在重启并安装](docs/screenshots/20-update-installing-dark.png)
+
+| 超长审批命令：滚动条在顶部 | 拖到最下方显示审批按钮 |
+| --- | --- |
+| ![超长命令滚动条顶部](docs/screenshots/21-approval-long-command-scroll-top.png) | ![超长命令滚动条底部](docs/screenshots/22-approval-long-command-scroll-bottom.png) |

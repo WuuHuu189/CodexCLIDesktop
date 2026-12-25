@@ -3106,21 +3106,96 @@ details[open] > summary .event-row__chevron {
   color: var(--text);
 }
 
-.approval-stack {
+.approval-scroll-shell {
   display: flex;
-  flex-direction: column;
-  gap: 9px;
+  align-items: stretch;
+  gap: 6px;
   max-height: 42vh;
   margin-bottom: 9px;
+  min-height: 0;
+}
+
+.approval-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 1px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.approval-stack::-webkit-scrollbar {
+  display: none;
+}
+
+.approval-stack:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.approval-scrollbar {
+  position: relative;
+  flex: 0 0 12px;
+  width: 12px;
+  min-height: 64px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--warning) 34%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel-2) 78%, var(--border));
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.approval-scrollbar__thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  left: 2px;
+  min-height: 48px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--warning) 76%, var(--accent)),
+    color-mix(in srgb, var(--accent) 78%, var(--warning))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 12px color-mix(in srgb, var(--warning) 28%, transparent);
+  cursor: grab;
+  touch-action: none;
+}
+
+.approval-scrollbar__thumb:hover,
+.approval-scrollbar__thumb.is-dragging {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--warning) 90%, var(--accent)),
+    color-mix(in srgb, var(--accent) 88%, var(--warning))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 0 16px color-mix(in srgb, var(--warning) 42%, transparent);
+}
+
+.approval-scrollbar__thumb.is-dragging {
+  cursor: grabbing;
 }
 
 .approval-stack--compact {
+  flex: 0 1 auto;
   max-height: none;
   margin: 0;
+  padding-right: 0;
+  overflow-y: visible;
 }
 
 .approval-card {
+  flex: 0 0 auto;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--warning) 36%, var(--border));
   border-radius: 13px;

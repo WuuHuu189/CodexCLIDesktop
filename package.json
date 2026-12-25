@@ -1,6 +1,6 @@
 {
   "name": "CodexCLIDesktop",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "A modern Windows desktop GUI for the official Codex CLI App Server.",
   "author": "Codex CLI Desktop Contributors",

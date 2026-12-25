@@ -183,7 +183,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> CodexCLIDesktop@0.4.2 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.4.3 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
             },
             {
               id: "file-1",
@@ -1275,6 +1275,141 @@ async function main() {
         document.querySelector('button[aria-label="查看已归档会话"]'),
       ),
     }));
+    const longApprovalRequestId = await page.evaluate(() => {
+      const command = [
+        "npm run test -- approval-center",
+        ...Array.from(
+          { length: 42 },
+          (_, index) =>
+            `--long-approval-argument-${String(index + 1).padStart(2, "0")}=approval-scrollbar-regression-segment`,
+        ),
+      ].join(" ");
+      return window.__mock.emitRequest("item/commandExecution/requestApproval", {
+        kind: "command",
+        threadId: "019b-test-thread-file-tree",
+        turnId: "turn-long-approval",
+        itemId: "cmd-long-approval",
+        startedAtMs: Date.now(),
+        environmentId: null,
+        reason: "验证超长命令不会挡住审批按钮，可拖动竖向滚动条查看。",
+        command,
+        cwd: "D:\\WuuHuu Harness",
+        availableDecisions: ["accept", "acceptForSession", "decline", "cancel"],
+      });
+    });
+    await page.waitForSelector(".approval-stack");
+    await page.waitForSelector("text=命令执行审批");
+    await page.waitForTimeout(180);
+    const approvalScrollTopState = await page.evaluate(() => {
+      const stack = document.querySelector(".approval-stack");
+      const actions = stack?.querySelector(".approval-actions");
+      const scrollbar = stack?.parentElement?.querySelector(
+        ".approval-scrollbar",
+      );
+      const thumb = scrollbar?.querySelector(".approval-scrollbar__thumb");
+      const stackRect = stack?.getBoundingClientRect();
+      const actionsRect = actions?.getBoundingClientRect();
+      const scrollbarRect = scrollbar?.getBoundingClientRect();
+      const thumbRect = thumb?.getBoundingClientRect();
+      return {
+        clientHeight: stack?.clientHeight ?? 0,
+        scrollHeight: stack?.scrollHeight ?? 0,
+        scrollTop: stack?.scrollTop ?? 0,
+        focusable: stack?.tabIndex ?? -1,
+        scrollbarWidth: scrollbarRect?.width ?? 0,
+        scrollbarHeight: scrollbarRect?.height ?? 0,
+        thumbHeight: thumbRect?.height ?? 0,
+        scrollbarValue: Number(scrollbar?.getAttribute("aria-valuenow") ?? -1),
+        buttonsInitiallyHidden: Boolean(
+          stackRect && actionsRect && actionsRect.bottom > stackRect.bottom + 1,
+        ),
+      };
+    });
+    await page.screenshot({
+      path: path.join(
+        screenshotDir,
+        "21-approval-long-command-scroll-top.png",
+      ),
+    });
+    const approvalStackBox = await page.locator(".approval-stack").boundingBox();
+    if (approvalStackBox) {
+      await page.mouse.move(
+        approvalStackBox.x + approvalStackBox.width / 2,
+        approvalStackBox.y + Math.min(90, approvalStackBox.height / 2),
+      );
+      await page.mouse.wheel(0, 480);
+      await page.waitForTimeout(120);
+    }
+    const approvalScrollWheelState = await page.evaluate(() => ({
+      scrollTop: document.querySelector(".approval-stack")?.scrollTop ?? 0,
+    }));
+    await page.evaluate(() => {
+      const stack = document.querySelector(".approval-stack");
+      if (stack) {
+        stack.scrollTop = 0;
+      }
+    });
+    await page.waitForTimeout(120);
+    const scrollbarBox = await page.locator(".approval-scrollbar").boundingBox();
+    const thumbBox = await page
+      .locator(".approval-scrollbar__thumb")
+      .boundingBox();
+    if (scrollbarBox && thumbBox) {
+      await page.mouse.move(
+        thumbBox.x + thumbBox.width / 2,
+        thumbBox.y + Math.min(18, thumbBox.height / 2),
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        scrollbarBox.x + scrollbarBox.width / 2,
+        scrollbarBox.y + scrollbarBox.height - 8,
+        { steps: 12 },
+      );
+      await page.mouse.up();
+    }
+    await page.waitForTimeout(180);
+    const approvalScrollBottomState = await page.evaluate(() => {
+      const stack = document.querySelector(".approval-stack");
+      const actions = stack?.querySelector(".approval-actions");
+      const scrollbar = stack?.parentElement?.querySelector(
+        ".approval-scrollbar",
+      );
+      const thumb = scrollbar?.querySelector(".approval-scrollbar__thumb");
+      const stackRect = stack?.getBoundingClientRect();
+      const actionsRect = actions?.getBoundingClientRect();
+      const scrollbarRect = scrollbar?.getBoundingClientRect();
+      const thumbRect = thumb?.getBoundingClientRect();
+      return {
+        scrollTop: stack?.scrollTop ?? 0,
+        maxScrollTop: stack
+          ? Math.max(0, stack.scrollHeight - stack.clientHeight)
+          : 0,
+        scrollbarValue: Number(scrollbar?.getAttribute("aria-valuenow") ?? -1),
+        thumbAtBottom: Boolean(
+          scrollbarRect &&
+            thumbRect &&
+            Math.abs(scrollbarRect.bottom - thumbRect.bottom) <= 2,
+        ),
+        buttonsVisible: Boolean(
+          stackRect &&
+            actionsRect &&
+            actionsRect.top >= stackRect.top - 1 &&
+            actionsRect.bottom <= stackRect.bottom + 1,
+        ),
+        actionsText: actions?.textContent || "",
+      };
+    });
+    await page.screenshot({
+      path: path.join(
+        screenshotDir,
+        "22-approval-long-command-scroll-bottom.png",
+      ),
+    });
+    await page.evaluate(
+      (requestId) => window.__mock.emitResolved(requestId),
+      longApprovalRequestId,
+    );
+    await page.waitForSelector(".approval-stack", { state: "detached" });
     await page.evaluate(() =>
       window.__mock.emitUpdateState({
         phase: "available",
@@ -1445,6 +1580,25 @@ async function main() {
         !restoredArchivedState.composerDisabled &&
         !restoredArchivedState.guardVisible &&
         restoredArchivedState.activeListToggle,
+      approvalScrollTopState.scrollHeight >
+        approvalScrollTopState.clientHeight + 120 &&
+        approvalScrollTopState.scrollbarWidth >= 10 &&
+        approvalScrollTopState.scrollbarHeight >= 100 &&
+        approvalScrollTopState.thumbHeight >= 48 &&
+        approvalScrollTopState.thumbHeight <
+          approvalScrollTopState.scrollbarHeight - 30 &&
+        approvalScrollTopState.scrollbarValue === 0 &&
+        approvalScrollTopState.focusable === 0 &&
+        approvalScrollTopState.buttonsInitiallyHidden &&
+        approvalScrollWheelState.scrollTop > 0 &&
+        approvalScrollBottomState.maxScrollTop > 0 &&
+        approvalScrollBottomState.scrollTop >=
+          approvalScrollBottomState.maxScrollTop - 2 &&
+        approvalScrollBottomState.scrollbarValue === 100 &&
+        approvalScrollBottomState.thumbAtBottom &&
+        approvalScrollBottomState.buttonsVisible &&
+        approvalScrollBottomState.actionsText.includes("允许一次") &&
+        approvalScrollBottomState.actionsText.includes("拒绝"),
       updateBannerState.title.includes("发现新版本 v0.4.3") &&
         updateBannerState.summary.includes("支持 GitHub Releases 一键更新") &&
         updateBannerState.buttons.includes("查看说明") &&
@@ -1522,6 +1676,9 @@ async function main() {
             citationOpenState,
             archivedGuardState,
             restoredArchivedState,
+            approvalScrollTopState,
+            approvalScrollWheelState,
+            approvalScrollBottomState,
             updateBannerState,
             updateSettingsState,
             updateDownloadingState,
@@ -1561,6 +1718,8 @@ async function main() {
             "18-archived-restore-guard.png",
             "19-update-settings-dark.png",
             "20-update-installing-dark.png",
+            "21-approval-long-command-scroll-top.png",
+            "22-approval-long-command-scroll-bottom.png",
           ],
           viewport: "1520x960",
           note: "Renderer smoke test used the typed in-browser test fixture. Backend protocol tests run separately against the installed official Codex CLI.",

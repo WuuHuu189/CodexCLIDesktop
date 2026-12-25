@@ -8,7 +8,14 @@ import {
   TerminalSquare,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import type {
   ServerRequestEnvelope,
   ThreadRecord,
@@ -562,21 +569,209 @@ export function ApprovalCenter({
       }),
     [requests, thread?.id],
   );
+  const stackRef = useRef<HTMLDivElement>(null);
+  const scrollbarDragRef = useRef<{
+    startY: number;
+    maxScroll: number;
+    maxThumbTravel: number;
+  } | null>(null);
+  const [scrollMetrics, setScrollMetrics] = useState({
+    clientHeight: 0,
+    scrollHeight: 0,
+    scrollTop: 0,
+  });
+  const [draggingScrollbar, setDraggingScrollbar] = useState(false);
+
+  const updateScrollMetrics = useCallback(() => {
+    const stack = stackRef.current;
+    if (!stack) {
+      return;
+    }
+    setScrollMetrics({
+      clientHeight: stack.clientHeight,
+      scrollHeight: stack.scrollHeight,
+      scrollTop: stack.scrollTop,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (compact || ordered.length === 0) {
+      return;
+    }
+    updateScrollMetrics();
+    const stack = stackRef.current;
+    if (!stack) {
+      return;
+    }
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updateScrollMetrics);
+    resizeObserver?.observe(stack);
+    for (const child of Array.from(stack.children)) {
+      resizeObserver?.observe(child);
+    }
+    window.addEventListener("resize", updateScrollMetrics);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", updateScrollMetrics);
+    };
+  }, [compact, ordered, updateScrollMetrics]);
 
   if (ordered.length === 0) {
     return null;
   }
 
+  const cards = ordered.map((request) => (
+    <ApprovalCard
+      key={`${request.id}-${request.receivedAt}`}
+      request={request}
+      thread={thread}
+      onRespond={onRespond}
+    />
+  ));
+
+  if (compact) {
+    return (
+      <div
+        className="approval-stack approval-stack--compact"
+        role="region"
+        aria-label="审批内容，可上下滚动查看完整命令和审批按钮"
+        tabIndex={0}
+      >
+        {cards}
+      </div>
+    );
+  }
+
+  const maxScroll = Math.max(
+    0,
+    scrollMetrics.scrollHeight - scrollMetrics.clientHeight,
+  );
+  const hasScrollableContent = maxScroll > 1;
+  const trackHeight = scrollMetrics.clientHeight;
+  const thumbHeight = hasScrollableContent
+    ? Math.max(
+        48,
+        Math.min(
+          trackHeight,
+          (scrollMetrics.clientHeight / scrollMetrics.scrollHeight) *
+            trackHeight,
+        ),
+      )
+    : trackHeight;
+  const maxThumbTravel = Math.max(0, trackHeight - thumbHeight);
+  const thumbTop =
+    maxScroll > 0 ? (scrollMetrics.scrollTop / maxScroll) * maxThumbTravel : 0;
+  const scrollPercentage =
+    maxScroll > 0
+      ? Math.min(100, Math.max(0, Math.round((scrollMetrics.scrollTop / maxScroll) * 100)))
+      : 0;
+
+  const handleScrollbarPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const stack = stackRef.current;
+    if (!stack || maxScroll <= 0 || maxThumbTravel <= 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    scrollbarDragRef.current = {
+      startY: event.clientY,
+      maxScroll,
+      maxThumbTravel,
+    };
+    setDraggingScrollbar(true);
+  };
+
+  const handleScrollbarPointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const stack = stackRef.current;
+    const drag = scrollbarDragRef.current;
+    if (!stack || !drag) {
+      return;
+    }
+    const deltaY = event.clientY - drag.startY;
+    const nextScrollTop =
+      (deltaY / drag.maxThumbTravel) * drag.maxScroll;
+    stack.scrollTop = Math.max(0, Math.min(drag.maxScroll, nextScrollTop));
+    updateScrollMetrics();
+  };
+
+  const endScrollbarDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!scrollbarDragRef.current) {
+      return;
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    scrollbarDragRef.current = null;
+    setDraggingScrollbar(false);
+  };
+
+  const jumpToTrackPosition = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    const stack = stackRef.current;
+    if (!stack || maxScroll <= 0) {
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(
+      1,
+      Math.max(0, (event.clientY - rect.top) / rect.height),
+    );
+    stack.scrollTop = ratio * maxScroll;
+    updateScrollMetrics();
+  };
+
   return (
-    <div className={compact ? "approval-stack approval-stack--compact" : "approval-stack"}>
-      {ordered.map((request) => (
-        <ApprovalCard
-          key={`${request.id}-${request.receivedAt}`}
-          request={request}
-          thread={thread}
-          onRespond={onRespond}
-        />
-      ))}
+    <div className="approval-scroll-shell">
+      <div
+        ref={stackRef}
+        className="approval-stack"
+        role="region"
+        aria-label="审批内容，可上下滚动查看完整命令和审批按钮"
+        tabIndex={0}
+        title="上下拖动右侧滚动条查看完整命令和审批按钮"
+        onScroll={updateScrollMetrics}
+      >
+        {cards}
+      </div>
+      {hasScrollableContent && (
+        <div
+          className="approval-scrollbar"
+          role="scrollbar"
+          aria-label="审批内容竖向滚动条"
+          aria-orientation="vertical"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={scrollPercentage}
+          title="上下拖动查看完整命令和审批按钮"
+          onPointerDown={jumpToTrackPosition}
+        >
+          <div
+            className={`approval-scrollbar__thumb ${
+              draggingScrollbar ? "is-dragging" : ""
+            }`}
+            style={{
+              height: `${thumbHeight}px`,
+              transform: `translateY(${thumbTop}px)`,
+            }}
+            onPointerDown={handleScrollbarPointerDown}
+            onPointerMove={handleScrollbarPointerMove}
+            onPointerUp={endScrollbarDrag}
+            onPointerCancel={endScrollbarDrag}
+            onLostPointerCapture={endScrollbarDrag}
+          />
+        </div>
+      )}
     </div>
   );
 }
