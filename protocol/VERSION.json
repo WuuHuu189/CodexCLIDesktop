@@ -1,0 +1,7 @@
+{
+  "cliVersion": "0.179.0",
+  "binary": "C:\\Users\\Hoshi\\.codex\\packages\\standalone\\current\\bin\\codex.exe",
+  "generatedAt": "2026-12-21T04:19:39.006Z",
+  "experimental": true,
+  "source": "codex app-server generate-ts / generate-json-schema"
+}

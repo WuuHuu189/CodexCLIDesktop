@@ -1,0 +1,1581 @@
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const screenshotDir = path.join(root, "docs", "screenshots");
+await mkdir(screenshotDir, { recursive: true });
+
+function browserExecutable() {
+  const candidates = [
+    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+    process.env.EDGE_PATH,
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  ].filter(Boolean);
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
+// This is a visual/interaction smoke test only. It injects a typed mock of the
+// preload bridge so the renderer can be exercised in a regular headless
+// browser. Protocol and backend behavior are covered by integration-smoke and
+// codexService.integration.test.ts against the real App Server.
+async function installMockBridge(page) {
+  await page.addInitScript(() => {
+    const now = Math.floor(Date.now() / 1000);
+    const threadId = "019b-test-thread-approval-flow";
+    let requestCounter = 90;
+    const listeners = {
+      notifications: [],
+      requests: [],
+      resolved: [],
+      runtime: [],
+      logs: [],
+      focusThreads: [],
+      completionNotifications: [],
+      notificationPreferences: null,
+      unarchived: [],
+      updateStates: [],
+      installedUpdates: 0,
+    };
+    const models = [
+      {
+        id: "gpt-5.4",
+        model: "gpt-5.4",
+        displayName: "GPT-5.4",
+        description: "Flagship coding model",
+        hidden: false,
+        isDefault: true,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: [
+          { reasoningEffort: "low", description: "Fast" },
+          { reasoningEffort: "medium", description: "Balanced" },
+          { reasoningEffort: "high", description: "Deep" },
+          { reasoningEffort: "xhigh", description: "Maximum" },
+        ],
+        inputModalities: ["text", "image"],
+      },
+      {
+        id: "gpt-5.4-mini",
+        model: "gpt-5.4-mini",
+        displayName: "GPT-5.4 Mini",
+        description: "Fast coding model",
+        hidden: false,
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: [
+          { reasoningEffort: "low", description: "Fast" },
+          { reasoningEffort: "medium", description: "Balanced" },
+          { reasoningEffort: "high", description: "Deep" },
+        ],
+        inputModalities: ["text", "image"],
+      },
+    ];
+    const project = {
+      id: "019b-test-project",
+      name: "WuuHuu Harness",
+      roots: [{ path: "D:\\WuuHuu Harness" }],
+      metadata: {},
+      createdAt: now - 180000,
+      updatedAt: now - 240,
+      recencyAt: now - 240,
+    };
+    const secondaryProject = {
+      id: "019b-test-project-design",
+      name: "Design Tokens",
+      roots: [{ path: "D:\\DesignTokens" }],
+      metadata: {},
+      createdAt: now - 360000,
+      updatedAt: now - 7200,
+      recencyAt: now - 7200,
+    };
+    const otherThread = {
+      id: "019b-test-thread-file-tree",
+      sessionId: "session-2",
+      forkedFromId: null,
+      parentThreadId: null,
+      preview: "为项目实现文件树与 Git Diff 面板",
+      name: "文件树与 Diff 面板",
+      cwd: "D:\\WuuHuu Harness",
+      projectId: project.id,
+      model: "gpt-5.4-mini",
+      modelProvider: "openai",
+      reasoningEffort: "medium",
+      status: { type: "idle" },
+      ephemeral: false,
+      createdAt: now - 86400,
+      updatedAt: now - 3600,
+      recencyAt: now - 3600,
+      cliVersion: "0.177.4",
+      source: "vscode",
+      canAcceptDirectInput: null,
+      turns: [],
+    };
+    const threadListThread = {
+      ...otherThread,
+      id: threadId,
+      sessionId: "session-1",
+      name: "重构工作台审批流",
+      preview: "把审批、执行事件和文件变更整合到一个工作台",
+      model: "gpt-5.4",
+      status: { type: "active", activeFlags: [] },
+      updatedAt: now - 30,
+      recencyAt: now - 30,
+    };
+    const diffText = [
+      "diff --git a/src/workbench/approval.ts b/src/workbench/approval.ts",
+      "index 71a2c5e..a45e990 100644",
+      "--- a/src/workbench/approval.ts",
+      "+++ b/src/workbench/approval.ts",
+      "@@ -18,8 +18,12 @@ export class ApprovalCenter {",
+      "   async submit(decision: ApprovalDecision) {",
+      "-    await this.client.approve(decision);",
+      "-    this.notify(\"done\");",
+      "+    const request = this.queue.shift();",
+      "+    if (!request) return;",
+      "+    await this.client.respond(request.id, decision);",
+      "+    this.emit(\"resolved\", { id: request.id });",
+      "   }",
+      " }",
+    ].join("\n");
+    const richThread = {
+      ...threadListThread,
+      turns: [
+        {
+          id: "turn-complete-1",
+          clientTurnId: null,
+          rootTurnId: "turn-complete-1",
+          status: "completed",
+          error: null,
+          startedAt: now - 180,
+          completedAt: now - 92,
+          durationMs: 88240,
+          itemsView: "full",
+          items: [
+            {
+              id: "user-1",
+              type: "userMessage",
+              content: [
+                {
+                  type: "text",
+                  text: "检查当前审批中心实现，修复连续审批时请求丢失的问题，并补充测试。",
+                },
+              ],
+            },
+            {
+              id: "reason-1",
+              type: "reasoning",
+              summary: [
+                "先定位审批队列的消费逻辑，再核对 App Server 返回的 serverRequest/resolved 通知，最后运行测试验证并发审批不会丢失。",
+              ],
+              content: [],
+            },
+            {
+              id: "cmd-1",
+              type: "commandExecution",
+              command: "npm run typecheck && npm test",
+              cwd: "D:\\WuuHuu Harness",
+              status: "completed",
+              exitCode: 0,
+              durationMs: 4120,
+              aggregatedOutput:
+                "\u001b[2m> codex-cli-desktop@0.4.2 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
+            },
+            {
+              id: "file-1",
+              type: "fileChange",
+              status: "completed",
+              changes: [
+                {
+                  path: "src/workbench/approval.ts",
+                  kind: { type: "update", move_path: null },
+                  diff: diffText,
+                },
+              ],
+            },
+            {
+              id: "agent-1",
+              type: "agentMessage",
+              text: [
+                "已修复连续审批时的队列消费问题。",
+                "",
+                "- 每次提交后立即从队列移除对应请求，并发送 `serverRequest/resolved` 确认。",
+                "- 保留官方 `accept`、`acceptForSession`、`decline` 与 `cancel` 决策。",
+                "",
+                "```ts",
+                "const request = this.queue.shift();",
+                "await this.client.respond(request.id, decision);",
+                "```",
+                "",
+                "类型检查和 11 项单元测试均已通过。",
+                "",
+                '题库依据：:codex-file-citation{path="D:/26Fall/航空航天概论/output/pdf/航空航天概论第一章_PPT要点总结.pdf" purpose="source"}',
+                "",
+                ':codex-file-citation{path="D:/26Fall/普通物理II/output/pdf/Question-Set-solution.pdf" purpose="output" artifact_kind="document" page_number="4"}',
+              ].join("\n"),
+            },
+          ],
+        },
+        {
+          id: "turn-live-2",
+          clientTurnId: null,
+          rootTurnId: "turn-live-2",
+          status: "inProgress",
+          error: null,
+          startedAt: now - 16,
+          completedAt: null,
+          durationMs: null,
+          itemsView: "full",
+          plan: [
+            { step: "定位审批事件处理逻辑", status: "completed" },
+            { step: "更新审批中心组件", status: "inProgress" },
+            { step: "补充回归测试并验证构建", status: "pending" },
+          ],
+          planExplanation: "先修复 UI 状态同步，再验证命令审批与文件审批。",
+          items: [
+            {
+              id: "reason-live",
+              type: "reasoning",
+              summary: ["正在核对 commandExecution 与 fileChange 两类审批的参数和响应结构。"],
+              content: [],
+            },
+            {
+              id: "cmd-live",
+              type: "commandExecution",
+              command: "rg -n \"requestApproval|serverRequest/resolved\" electron src",
+              cwd: "D:\\WuuHuu Harness",
+              status: "inProgress",
+              aggregatedOutput:
+                "electron/codex/codexService.ts:... emit(\"serverRequest\"...\nsrc/components/ApprovalCenter.tsx:...\n",
+            },
+            {
+              id: "agent-live",
+              type: "agentMessage",
+              text: "已找到审批请求的转发路径。接下来会把等待状态同步到**审批中心**与右侧上下文面板，并展示当前命令的完整执行目录。",
+            },
+          ],
+        },
+      ],
+    };
+    const settings = {
+      config: {
+        config: {
+          model: "gpt-5.4",
+          model_reasoning_effort: "medium",
+          approval_policy: "on-request",
+          sandbox_mode: "workspace-write",
+          model_provider: "openai",
+          web_search: "cached",
+          model_context_window: 272000,
+        },
+        origins: {},
+        layers: [
+          {
+            name: { type: "user", file: "C:\\Users\\Hoshi\\.codex\\config.toml" },
+            version: "1",
+            config: { model: "gpt-5.4", sandbox_mode: "workspace-write" },
+            disabledReason: null,
+          },
+        ],
+      },
+      account: {
+        account: { type: "chatgpt", email: "demo@example.com", planType: "plus", workspaceName: "Personal" },
+        userId: "user_demo",
+        requiresOpenaiAuth: true,
+      },
+      permissionProfiles: [
+        { id: ":workspace", description: "工作区读写", allowed: true },
+        { id: ":read-only", description: "只读", allowed: true },
+        { id: ":danger-full-access", description: "完全访问", allowed: true },
+      ],
+      skills: [
+        {
+          cwd: "D:\\WuuHuu Harness",
+          skills: [
+            {
+              name: "openai-docs",
+              description: "查询 OpenAI 与 Codex 官方文档",
+              shortDescription: "查询官方文档",
+              path: "C:\\Users\\Hoshi\\.codex\\skills\\.system\\openai-docs\\SKILL.md",
+              scope: "system",
+              enabled: true,
+              pluginId: null,
+            },
+            {
+              name: "spreadsheets",
+              description: "创建、分析并增强电子表格",
+              shortDescription: "电子表格处理",
+              path: "C:\\Users\\Hoshi\\.codex\\skills\\spreadsheets\\SKILL.md",
+              scope: "user",
+              enabled: true,
+              pluginId: null,
+            },
+          ],
+          errors: [],
+        },
+      ],
+      mcpServers: [
+        {
+          name: "docs",
+          runtimeStatus: "connected",
+          pluginId: null,
+          httpOrigin: null,
+          tools: { search: { description: "Search official docs" }, read: { description: "Read page" } },
+          resources: [],
+          resourceTemplates: [],
+          authStatus: "unsupported",
+          toolsError: null,
+        },
+        {
+          name: "github",
+          runtimeStatus: "authenticationRequired",
+          pluginId: null,
+          httpOrigin: "https://api.githubcopilot.com",
+          tools: {},
+          resources: [],
+          resourceTemplates: [],
+          authStatus: "oAuth",
+          toolsError: null,
+        },
+      ],
+      plugins: [
+        {
+          id: "code-review",
+          name: "Code Review",
+          version: "1.4.0",
+          localVersion: "1.4.0",
+          installed: true,
+          enabled: true,
+          description: "审查当前工作区的代码变更并给出可执行反馈。",
+          keywords: ["review", "quality"],
+          marketplace: "openai-curated",
+          availability: "available",
+        },
+        {
+          id: "computer-use",
+          name: "Computer Use",
+          version: "2.1.0",
+          localVersion: "2.1.0",
+          installed: true,
+          enabled: true,
+          description: "允许 Agent 操作本机界面与浏览器。",
+          keywords: ["browser", "desktop"],
+          marketplace: "openai-curated",
+          availability: "available",
+        },
+      ],
+      features: [
+        { name: "plugins", stage: "beta", displayName: "Plugins", description: "启用插件市场与插件能力。", enabled: true, defaultEnabled: true },
+        { name: "realtime_conversation", stage: "underDevelopment", displayName: "Realtime", description: "实时语音会话。", enabled: false, defaultEnabled: false },
+      ],
+      warnings: [],
+    };
+    const diagnostics = {
+      runtime: {
+        state: "ready",
+        binaryPath: "C:\\Users\\Hoshi\\.codex\\packages\\standalone\\current\\bin\\codex.exe",
+        cliVersion: "0.177.4",
+        codexHome: "C:\\Users\\Hoshi\\.codex",
+        serverUserAgent: "codex_cli_desktop/0.177.4 (Windows 10.0.26300; x86_64)",
+        reconnectAttempt: 0,
+        lastConnectedAt: Date.now(),
+        error: null,
+      },
+      server: { process: { pid: 4242, uptimeSeconds: 180 }, gauges: [] },
+      logs: [
+        { id: 1, timestamp: Date.now() - 900, level: "info", source: "electron", message: "已连接 codex_cli_desktop/0.177.4" },
+        { id: 2, timestamp: Date.now() - 500, level: "info", source: "rpc", message: "收到服务端请求：item/commandExecution/requestApproval" },
+      ],
+    };
+
+    const unsubscribe = () => () => {};
+    let updateState = {
+      supported: true,
+      phase: "idle",
+      currentVersion: "0.4.2",
+      latestVersion: null,
+      releaseName: null,
+      releaseDate: null,
+      releaseNotes: "",
+      progressPercent: null,
+      bytesPerSecond: null,
+      transferred: null,
+      total: null,
+      message: "尚未检查更新。",
+      checkedAt: null,
+    };
+    const emitUpdateState = (patch) => {
+      updateState = { ...updateState, ...patch };
+      listeners.updateStates.forEach((listener) =>
+        listener(structuredClone(updateState)),
+      );
+      return structuredClone(updateState);
+    };
+    window.__mock = {
+      listeners,
+      emitNotification(method, params) {
+        const event = {
+          sequence: Date.now(),
+          receivedAt: Date.now(),
+          connectionGeneration: 1,
+          method,
+          params,
+        };
+        listeners.notifications.forEach((listener) => listener(event));
+      },
+      emitRequest(method, params) {
+        requestCounter += 1;
+        const request = { id: requestCounter, method, params, receivedAt: Date.now() };
+        window.__mock.lastRequestId = request.id;
+        listeners.requests.forEach((listener) => listener(request));
+        return request.id;
+      },
+      emitResolved(requestId) {
+        listeners.resolved.forEach((listener) =>
+          listener({ id: requestId, threadId: "" }),
+        );
+      },
+      emitFocusThread(threadId) {
+        listeners.focusThreads.forEach((listener) => listener(threadId));
+      },
+      emitUpdateState(patch) {
+        return emitUpdateState(patch);
+      },
+    };
+    window.codexDesktop = {
+      bootstrap: async () => ({
+        runtime: diagnostics.runtime,
+        models,
+        account: settings.account,
+        projects: [project, secondaryProject],
+        threads: { data: [threadListThread, otherThread], nextCursor: null },
+        config: settings.config,
+      }),
+      reconnect: async () => diagnostics.runtime,
+      getRuntimeStatus: async () => diagnostics.runtime,
+      listThreads: async () => ({ data: [threadListThread, otherThread], nextCursor: null }),
+      searchThreads: async (term) => ({
+        data: [{ thread: threadListThread, snippet: `匹配 “${term}” 的会话片段` }],
+        nextCursor: null,
+      }),
+      readThread: async (id) => (id === threadId ? structuredClone(richThread) : structuredClone(otherThread)),
+      startThread: async () => ({ thread: structuredClone(otherThread), model: "gpt-5.4", modelProvider: "openai", cwd: project.roots[0].path, approvalPolicy: "on-request", sandbox: { type: "workspaceWrite" }, activePermissionProfile: null, reasoningEffort: "medium" }),
+      resumeThread: async (id) => ({ thread: id === threadId ? structuredClone(richThread) : structuredClone(otherThread) }),
+      sendTurn: async () => ({ turn: { id: "turn-new", status: "inProgress", items: [], error: null, startedAt: now, completedAt: null, durationMs: null } }),
+      interruptTurn: async () => {},
+      steerTurn: async (_id, turn) => ({ turnId: turn }),
+      renameThread: async () => {},
+      archiveThread: async () => {},
+      unarchiveThread: async (threadId) => {
+        listeners.unarchived.push(threadId);
+      },
+      deleteThread: async () => {},
+      forkThread: async () => structuredClone({ ...otherThread, id: "forked-thread", name: "重构工作台审批流（分叉）" }),
+      updateThreadSettings: async () => {},
+      listModels: async () => models,
+      getAccount: async () => settings.account,
+      startChatGptLogin: async () => ({ loginId: "login-demo", authUrl: "https://example.com/login" }),
+      cancelLogin: async () => {},
+      logout: async () => {},
+      getConfig: async () => settings.config,
+      writeConfig: async () => ({ status: "ok" }),
+      getSettingsSnapshot: async () => structuredClone(settings),
+      getDiagnostics: async () => diagnostics,
+      respondServerRequest: async () => {},
+      pickFolder: async () => null,
+      pickImages: async () => [],
+      pickBackgroundImage: async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 480;
+        canvas.height = 300;
+        const context = canvas.getContext("2d");
+        const gradient = context.createLinearGradient(0, 0, 480, 300);
+        gradient.addColorStop(0, "#7c3aed");
+        gradient.addColorStop(0.72, "#6d28d9");
+        gradient.addColorStop(1, "#4338ca");
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, 480, 300);
+        context.fillStyle = "rgba(244, 114, 182, 0.25)";
+        context.beginPath();
+        context.arc(410, 55, 72, 0, Math.PI * 2);
+        context.fill();
+        const dataUrl = canvas.toDataURL("image/png");
+        return {
+          path: "D:\\Pictures\\aurora-night.png",
+          name: "aurora-night.png",
+          dataUrl,
+          size: Math.round((dataUrl.length * 3) / 4),
+        };
+      },
+      importProject: async () => project,
+      updateProject: async (_id, name) => ({ ...project, name }),
+      deleteProject: async () => {},
+      listProjects: async () => [project, secondaryProject],
+      readDirectory: async (directory) =>
+        directory.endsWith("src")
+          ? [
+              { name: "components", path: directory + "\\components", kind: "directory", size: null, modifiedAt: Date.now() },
+              { name: "App.tsx", path: directory + "\\App.tsx", kind: "file", size: 38422, modifiedAt: Date.now() },
+            ]
+          : [
+              { name: "src", path: directory + "\\src", kind: "directory", size: null, modifiedAt: Date.now() },
+              { name: "package.json", path: directory + "\\package.json", kind: "file", size: 1634, modifiedAt: Date.now() },
+              { name: "README.md", path: directory + "\\README.md", kind: "file", size: 24890, modifiedAt: Date.now() },
+            ],
+      readFile: async (filePath) => ({
+        path: filePath,
+        name: filePath.split(/[\\/]/).pop(),
+        size: 260,
+        binary: false,
+        truncated: false,
+        language: "typescript",
+        content: "export async function respondApproval(request, decision) {\n  await client.respond(request.id, decision);\n  emit(\"serverRequest/resolved\", request.id);\n}\n",
+      }),
+      getGitStatus: async () => ({
+        isRepository: true,
+        branch: "feature/approval-workbench",
+        ahead: 1,
+        behind: 0,
+        error: null,
+        entries: [
+          { index: " ", worktree: "M", path: "src/workbench/approval.ts" },
+          { index: "A", worktree: " ", path: "src/components/ApprovalCenter.tsx" },
+          { index: " ", worktree: "M", path: "README.md" },
+        ],
+      }),
+      getGitDiff: async () => ({ isRepository: true, staged: "", unstaged: diffText, combined: "── 工作区 ──\n" + diffText, error: null }),
+      openInEditor: async () => true,
+      openFilePath: async (targetPath) => {
+        window.__mock.openedFiles = window.__mock.openedFiles || [];
+        window.__mock.openedFiles.push(targetPath);
+      },
+      revealPath: async () => {},
+      openExternal: async () => {},
+      copyText: async (text) => {
+        window.__mock.copiedText = text;
+      },
+      setNotificationPreferences: async (preferences) => {
+        listeners.notificationPreferences = preferences;
+      },
+      showCompletionNotification: async (payload) => {
+        listeners.completionNotifications.push(payload);
+      },
+      getUpdateState: async () => structuredClone(updateState),
+      checkForUpdates: async () =>
+        emitUpdateState({
+          phase: "not-available",
+          latestVersion: "0.4.2",
+          releaseName: "v0.4.2",
+          releaseDate: "2026-12-25T00:00:00.000Z",
+          releaseNotes: "当前已是最新版本。",
+          message: "当前已经是最新版本。",
+          checkedAt: Date.now(),
+        }),
+      downloadUpdate: async () =>
+        emitUpdateState({
+          phase: "downloading",
+          progressPercent: 18,
+          bytesPerSecond: 4_200_000,
+          transferred: 21_500_000,
+          total: 123_417_000,
+          message: "正在下载更新 18%...",
+        }),
+      installUpdate: async () => {
+        listeners.installedUpdates += 1;
+        emitUpdateState({
+          phase: "installing",
+          message: "正在退出并安装更新...",
+        });
+        return { started: true, message: "正在重启并安装更新。" };
+      },
+      onRuntimeStatus(listener) { listeners.runtime.push(listener); return unsubscribe(); },
+      onNotification(listener) { listeners.notifications.push(listener); return unsubscribe(); },
+      onServerRequest(listener) { listeners.requests.push(listener); return unsubscribe(); },
+      onServerRequestResolved(listener) { listeners.resolved.push(listener); return unsubscribe(); },
+      onLog(listener) { listeners.logs.push(listener); return unsubscribe(); },
+      onFocusThreadRequest(listener) { listeners.focusThreads.push(listener); return unsubscribe(); },
+      onUpdateState(listener) { listeners.updateStates.push(listener); return unsubscribe(); },
+    };
+  });
+}
+
+async function main() {
+  const executablePath = browserExecutable();
+  if (!executablePath) {
+    throw new Error("找不到 Edge/Chrome。请设置 PLAYWRIGHT_CHROMIUM_EXECUTABLE。");
+  }
+  const server = await preview({
+    root,
+    preview: { host: "127.0.0.1", port: 4173, strictPort: true },
+    logLevel: "error",
+  });
+  const browser = await chromium.launch({
+    executablePath,
+    headless: true,
+    args: ["--disable-gpu", "--no-first-run", "--disable-extensions"],
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1520, height: 960 },
+    deviceScaleFactor: 1,
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(`console: ${message.text()}`);
+    }
+  });
+
+  try {
+    await installMockBridge(page);
+    await page.goto("http://127.0.0.1:4173", { waitUntil: "networkidle" });
+    await page.waitForSelector(".app-shell");
+    await page.screenshot({ path: path.join(screenshotDir, "01-empty-workbench-dark.png") });
+
+    const designProject = page
+      .locator(".project-item")
+      .filter({ hasText: "Design Tokens" });
+    await designProject.click({ button: "right" });
+    await page.waitForSelector(".context-menu");
+    await page.waitForTimeout(180);
+    const projectMenuText = await page.locator(".context-menu").innerText();
+    await page.screenshot({
+      path: path.join(screenshotDir, "09-context-menu-project.png"),
+    });
+    await page.getByRole("menuitem", { name: "置顶项目" }).click();
+    await page.waitForFunction(() =>
+      JSON.parse(localStorage.getItem("codex-desktop-pinned-projects") || "[]").includes(
+        "019b-test-project-design",
+      ),
+    );
+
+    const secondThread = page
+      .locator(".thread-item")
+      .filter({ hasText: "文件树与 Diff 面板" });
+    await secondThread.click({ button: "right" });
+    await page.waitForSelector(".context-menu");
+    const threadMenuText = await page.locator(".context-menu").innerText();
+    await page.getByRole("menuitem", { name: "置顶对话" }).click();
+    await page.waitForFunction(() =>
+      JSON.parse(localStorage.getItem("codex-desktop-pinned-threads") || "[]").includes(
+        "019b-test-thread-file-tree",
+      ),
+    );
+    await page.waitForTimeout(180);
+    const pinnedState = await page.evaluate(() => ({
+      projects: [...document.querySelectorAll(".project-item__copy strong")].map(
+        (element) => element.textContent?.trim() || "",
+      ),
+      threads: [...document.querySelectorAll(".thread-item__title")].map(
+        (element) => element.textContent?.trim() || "",
+      ),
+      projectIds: JSON.parse(
+        localStorage.getItem("codex-desktop-pinned-projects") || "[]",
+      ),
+      threadIds: JSON.parse(
+        localStorage.getItem("codex-desktop-pinned-threads") || "[]",
+      ),
+      divider: document.querySelector(".thread-list__divider")?.textContent || "",
+    }));
+    await page.waitForTimeout(4000);
+    await page.screenshot({ path: path.join(screenshotDir, "10-pinned-sidebar.png") });
+
+    const globalSearch = page.getByLabel("搜索项目和对话");
+    await globalSearch.fill("Design");
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll(".project-item").length === 1 &&
+        document.querySelector(".project-item")?.textContent?.includes("Design Tokens"),
+    );
+    const projectSearchResult = await page.locator(".project-list").innerText();
+    await globalSearch.fill("ZZZ_NO_SUCH_PROJECT_OR_THREAD");
+    await page.waitForSelector(".project-search-empty");
+    const emptyProjectSearch = await page.locator(".project-search-empty").innerText();
+    await page.getByLabel("清空搜索").click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".project-item").length === 3,
+    );
+
+    const sidebarBoxBefore = await page.locator(".sidebar").boundingBox();
+    const inspectorBoxBefore = await page.locator(".inspector").boundingBox();
+    const sidebarHandle = page.locator(".resize-handle--sidebar");
+    const inspectorHandle = page.locator(".resize-handle--inspector");
+    const sidebarHandleBox = await sidebarHandle.boundingBox();
+    await page.mouse.move(
+      sidebarHandleBox.x + sidebarHandleBox.width / 2,
+      sidebarHandleBox.y + 240,
+    );
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    await page.mouse.move(
+      sidebarHandleBox.x + sidebarHandleBox.width / 2 + 52,
+      sidebarHandleBox.y + 240,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+    await page.waitForFunction(
+      () => Number(localStorage.getItem("codex-desktop-sidebar-width")) >= 340,
+    );
+    const inspectorHandleBox = await inspectorHandle.boundingBox();
+    await page.mouse.move(
+      inspectorHandleBox.x + inspectorHandleBox.width / 2,
+      inspectorHandleBox.y + 240,
+    );
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    await page.mouse.move(
+      inspectorHandleBox.x + inspectorHandleBox.width / 2 - 46,
+      inspectorHandleBox.y + 240,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+    await page.waitForFunction(
+      () => Number(localStorage.getItem("codex-desktop-inspector-width")) >= 450,
+    );
+    const sidebarBoxResized = await page.locator(".sidebar").boundingBox();
+    const inspectorBoxResized = await page.locator(".inspector").boundingBox();
+    await page.screenshot({
+      path: path.join(screenshotDir, "11-resizable-panels.png"),
+    });
+    const resizedWidths = await page.evaluate(() => ({
+      sidebar: Number(localStorage.getItem("codex-desktop-sidebar-width")),
+      inspector: Number(localStorage.getItem("codex-desktop-inspector-width")),
+    }));
+    await sidebarHandle.dblclick();
+    await inspectorHandle.dblclick();
+    await page.waitForTimeout(180);
+    const resetWidths = await page.evaluate(() => ({
+      sidebar: Number(localStorage.getItem("codex-desktop-sidebar-width")),
+      inspector: Number(localStorage.getItem("codex-desktop-inspector-width")),
+    }));
+
+    await page.getByTitle("重构工作台审批流", { exact: false }).click();
+    await page.waitForSelector("text=已修复连续审批时的队列消费问题");
+    await page.waitForSelector(".file-citation");
+    const citationState = await page.evaluate(() => ({
+      count: document.querySelectorAll(".file-citation").length,
+      sourceLabel:
+        document.querySelector('.file-citation[data-citation-purpose="source"]')
+          ?.textContent || "",
+      outputLabel:
+        document.querySelector('.file-citation[data-citation-purpose="output"]')
+          ?.textContent || "",
+      rawDirectiveVisible: document
+        .querySelector(".conversation")
+        ?.textContent?.includes(":codex-file-citation{"),
+    }));
+    const firstCitation = page.locator(".file-citation").first();
+    await firstCitation.scrollIntoViewIfNeeded();
+    await firstCitation.click();
+    await page.waitForFunction(() =>
+      window.__mock.openedFiles?.includes(
+        "D:/26Fall/航空航天概论/output/pdf/航空航天概论第一章_PPT要点总结.pdf",
+      ),
+    );
+    const citationOpenState = await page.evaluate(() => ({
+      openedFiles: window.__mock.openedFiles,
+      errorState: document.querySelectorAll(".file-citation--error").length,
+    }));
+    await page.waitForTimeout(220);
+    await page.screenshot({
+      path: path.join(screenshotDir, "17-file-citations-dark.png"),
+    });
+    const firstTurnText = await page.locator(".turn").first().innerText();
+    const firstTurnPills = await page.locator(".turn").first().locator(".status-pill").count();
+    await page.evaluate(() => {
+      const mock = window.__mock;
+      const threadId = "019b-test-thread-approval-flow";
+      mock.emitNotification("turn/started", {
+        threadId,
+        turn: { id: "turn-live-2", status: "inProgress", items: [] },
+      });
+      mock.emitNotification("item/commandExecution/outputDelta", {
+        threadId,
+        turnId: "turn-live-2",
+        itemId: "cmd-live",
+        delta: "src/components/ApprovalCenter.tsx: processed\n",
+      });
+      mock.emitNotification("turn/diff/updated", {
+        threadId,
+        turnId: "turn-live-2",
+        diff: "── turn diff ──\n+export const approvalReady = true;",
+      });
+      mock.emitRequest("item/commandExecution/requestApproval", {
+        kind: "command",
+        threadId,
+        turnId: "turn-live-2",
+        itemId: "cmd-approval",
+        startedAtMs: Date.now(),
+        environmentId: null,
+        reason: "需要在工作区运行审批回归测试。",
+        command: "npm run test -- approval-center",
+        cwd: "D:\\WuuHuu Harness",
+        availableDecisions: ["accept", "acceptForSession", "decline", "cancel"],
+      });
+    });
+    await page.waitForSelector(".approval-card");
+    await page.waitForSelector("text=命令执行审批");
+    const primaryApprovalId = await page.evaluate(() => window.__mock.lastRequestId);
+    await page.waitForTimeout(4200);
+    await page.screenshot({ path: path.join(screenshotDir, "02-approval-workbench-dark.png") });
+
+    const backgroundApprovalId = await page.evaluate(() => {
+      return window.__mock.emitRequest("item/fileChange/requestApproval", {
+        threadId: "019b-test-thread-file-tree",
+        turnId: "turn-other-live",
+        itemId: "file-other",
+        startedAtMs: Date.now(),
+        reason: "后台会话请求修改工作台样式文件。",
+        grantRoot: null,
+      });
+    });
+    await page.waitForSelector(".approval-attention-bar");
+    await page.waitForSelector(".approval-row-badge");
+    await page.waitForFunction(() => document.title.startsWith("(2)"));
+    const backgroundApprovalState = await page.evaluate(() => {
+      const otherThreadRow = [...document.querySelectorAll(".thread-item")].find(
+        (item) => item.textContent?.includes("文件树与 Diff 面板"),
+      );
+      const projectRow = [...document.querySelectorAll(".project-item")].find(
+        (item) => item.textContent?.includes("WuuHuu Harness"),
+      );
+      return {
+        title: document.title,
+        attentionBar: document.querySelector(".approval-attention-bar")?.textContent || "",
+        sidebarBanner: document.querySelector(".approval-jump-banner")?.textContent || "",
+        pendingBadge: document.querySelector(".pending-badge")?.textContent || "",
+        rowBadge: otherThreadRow?.querySelector(".approval-row-badge")?.textContent || "",
+        projectBadge: projectRow?.querySelector(".project-approval-badge")?.textContent || "",
+        activeTitle:
+          document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ||
+          "",
+      };
+    });
+    await page
+      .locator(".toast button")
+      .evaluateAll((buttons) => buttons.forEach((button) => button.click()));
+    await page.waitForSelector(".toast", { state: "detached" });
+    await page.waitForTimeout(320);
+    await page.screenshot({
+      path: path.join(screenshotDir, "14-background-approval-alert.png"),
+    });
+    await page.locator(".approval-attention-bar__action").click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ===
+        "文件树与 Diff 面板",
+    );
+    await page.waitForSelector("text=文件修改审批");
+    const approvalJumpState = await page.evaluate(() => ({
+      activeTitle:
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ||
+        "",
+      attentionBarVisible: Boolean(document.querySelector(".approval-attention-bar")),
+      attentionBar: document.querySelector(".approval-attention-bar")?.textContent || "",
+      approvalCard: document.querySelector(".approval-card")?.textContent || "",
+    }));
+    await page.evaluate((requestId) => window.__mock.emitResolved(requestId), backgroundApprovalId);
+    await page.waitForSelector(".approval-card", { state: "detached" });
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".approval-jump-banner")?.textContent?.includes("重构工作台审批流"),
+    );
+    await page.locator(".approval-jump-banner").click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ===
+        "重构工作台审批流",
+    );
+    await page.waitForSelector("text=命令执行审批");
+    const sidebarJumpState = await page.evaluate(() => ({
+      activeTitle:
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ||
+        "",
+      title: document.title,
+      attentionBarVisible: Boolean(document.querySelector(".approval-attention-bar")),
+      approvalCard: document.querySelector(".approval-card")?.textContent || "",
+    }));
+    await page.waitForTimeout(200);
+
+    await page.getByRole("tab", { name: "变更" }).click();
+    await page
+      .locator(".git-file-row")
+      .filter({ hasText: "src/workbench/approval.ts" })
+      .first()
+      .waitFor();
+    await page.screenshot({ path: path.join(screenshotDir, "03-changes-dark.png") });
+
+    await page.getByTitle("切换到浅色主题").click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    await page.waitForTimeout(200);
+    const lightStyles = await page.evaluate(() => {
+      const read = (selector) => {
+        const element = document.querySelector(selector);
+        if (!element) return null;
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      };
+      const rootStyle = getComputedStyle(document.documentElement);
+      return {
+        theme: document.documentElement.dataset.theme,
+        activeVariable: rootStyle.getPropertyValue("--active").trim(),
+        accentSoft: rootStyle.getPropertyValue("--accent-soft").trim(),
+        newThread: read(".new-thread-button"),
+        activeProject: read(".project-item.is-active"),
+        activeThread: read(".thread-item.is-active"),
+        activeTab: read(".inspector__tabs button.is-active"),
+        approval: read(".approval-card"),
+      };
+    });
+    await page.screenshot({ path: path.join(screenshotDir, "04-approval-workbench-light.png") });
+
+    await page.getByTitle("设置中心 (Ctrl+,)").click();
+    await page.waitForSelector(".settings-center");
+    await page.getByRole("button", { name: "常规与默认值" }).click();
+    await page.waitForSelector("text=系统通知");
+    const completionToggleRow = page
+      .locator(".notification-toggle")
+      .filter({ hasText: "后台对话完成" });
+    await completionToggleRow.click();
+    await page.waitForFunction(() => {
+      const stored = JSON.parse(
+        localStorage.getItem("codex-desktop-notification-preferences") || "{}",
+      );
+      return (
+        stored.completion === false &&
+        window.__mock.listeners.notificationPreferences?.completion === false
+      );
+    });
+    const notificationPreferencesOff = await page.evaluate(() => ({
+      stored: JSON.parse(
+        localStorage.getItem("codex-desktop-notification-preferences") || "{}",
+      ),
+      main: window.__mock.listeners.notificationPreferences,
+    }));
+    await completionToggleRow.click();
+    await page.waitForFunction(() => {
+      const stored = JSON.parse(
+        localStorage.getItem("codex-desktop-notification-preferences") || "{}",
+      );
+      return (
+        stored.completion === true &&
+        window.__mock.listeners.notificationPreferences?.completion === true
+      );
+    });
+    const notificationPreferencesOn = await page.evaluate(() => ({
+      stored: JSON.parse(
+        localStorage.getItem("codex-desktop-notification-preferences") || "{}",
+      ),
+      main: window.__mock.listeners.notificationPreferences,
+    }));
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(screenshotDir, "16-notification-settings-light.png"),
+    });
+    await page.getByRole("button", { name: "MCP Servers" }).click();
+    await page.waitForSelector("text=github");
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(screenshotDir, "05-settings-light.png") });
+    const mcpSettingsText = await page.locator(".settings-center").innerText();
+
+    await page.getByRole("button", { name: "主题与主题色" }).click();
+    await page.waitForSelector("text=自定义主题色");
+    await page.waitForTimeout(300);
+    const presetCount = await page.locator(".accent-preset").count();
+    await page.getByRole("button", { name: /极光青/ }).click();
+    await page.waitForFunction(
+      () => localStorage.getItem("codex-desktop-accent") === "#2dd4bf",
+    );
+    await page.waitForTimeout(250);
+    const auroraPalette = await page.evaluate(() => ({
+      stored: localStorage.getItem("codex-desktop-accent"),
+      accent: getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim(),
+      selectedName: document.querySelector(".accent-preset.is-active")?.textContent,
+    }));
+    await page.screenshot({ path: path.join(screenshotDir, "06-accent-presets-light.png") });
+
+    const hexInput = page.getByLabel("十六进制色号");
+    await hexInput.fill("#12ZZZZ");
+    await page.getByRole("button", { name: "应用色号" }).click();
+    await page.waitForSelector(".accent-field-error");
+    const invalidAccent = await page.evaluate(() => ({
+      stored: localStorage.getItem("codex-desktop-accent"),
+      error: document.querySelector(".accent-field-error")?.textContent || "",
+    }));
+
+    await hexInput.fill("fb7185");
+    await page.getByRole("button", { name: "应用色号" }).click();
+    await page.waitForFunction(
+      () =>
+        localStorage.getItem("codex-desktop-accent") === "#fb7185" &&
+        document.querySelector("#accent-hex-input")?.value === "#FB7185",
+    );
+    await page.waitForTimeout(250);
+    const customPalette = await page.evaluate(() => ({
+      stored: localStorage.getItem("codex-desktop-accent"),
+      input: document.querySelector("#accent-hex-input")?.value,
+      accent: getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim(),
+      onAccent: getComputedStyle(document.documentElement)
+        .getPropertyValue("--on-accent")
+        .trim(),
+    }));
+    await page.screenshot({ path: path.join(screenshotDir, "07-accent-custom-light.png") });
+
+    await page.getByRole("button", { name: /深色主题/ }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    await page.waitForTimeout(250);
+    const darkCustomPalette = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      stored: localStorage.getItem("codex-desktop-accent"),
+      accent: getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim(),
+      onAccent: getComputedStyle(document.documentElement)
+        .getPropertyValue("--on-accent")
+        .trim(),
+    }));
+    await page.screenshot({ path: path.join(screenshotDir, "08-accent-custom-dark.png") });
+
+    const backgroundButton = page.getByRole("button", { name: "选择背景图" });
+    await backgroundButton.scrollIntoViewIfNeeded();
+    await backgroundButton.click();
+    await page.waitForSelector(".app-shell.has-background");
+    await page.waitForFunction(() => {
+      const accent = localStorage.getItem("codex-desktop-accent");
+      return Boolean(accent && accent !== "#fb7185");
+    });
+    const defaultOpacity = await page.evaluate(() => ({
+      stored: localStorage.getItem("codex-desktop-background-opacity"),
+      applied: getComputedStyle(document.querySelector(".app-shell"), "::before").opacity,
+    }));
+    const opacitySlider = page.getByLabel("背景图可见度");
+    await opacitySlider.fill("92");
+    await page.waitForFunction(() => {
+      return (
+        localStorage.getItem("codex-desktop-background-opacity") === "92" &&
+        getComputedStyle(document.querySelector(".app-shell"), "::before").opacity ===
+          "0.92"
+      );
+    });
+    await page.waitForTimeout(450);
+    const backgroundState = await page.evaluate(() => ({
+      className: document.querySelector(".app-shell")?.className || "",
+      accent: localStorage.getItem("codex-desktop-accent"),
+      opacity: localStorage.getItem("codex-desktop-background-opacity"),
+      appliedOpacity: getComputedStyle(
+        document.querySelector(".app-shell"),
+        "::before",
+      ).opacity,
+      opacityLabel: document.querySelector(
+        ".background-opacity-control output",
+      )?.textContent,
+      message: document.querySelector(".background-settings__status")?.textContent || "",
+      thumbnail: Boolean(document.querySelector(".background-thumbnail img")),
+      cssImage: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue(
+        "--app-background-image",
+      ),
+    }));
+    await page.screenshot({
+      path: path.join(screenshotDir, "12-background-settings-dark.png"),
+    });
+    const appearanceSettingsText = await page.locator(".settings-center").innerText();
+    await page
+      .locator(".toast button")
+      .evaluateAll((buttons) => buttons.forEach((button) => button.click()));
+    await page.waitForSelector(".toast", { state: "detached" });
+    await page.getByRole("button", { name: "关闭设置" }).click();
+    await page.waitForSelector(".settings-center", { state: "detached" });
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(screenshotDir, "13-workbench-background.png"),
+    });
+
+    const checks = {
+      title: await page.title(),
+      conversation: await page.locator(".conversation").textContent(),
+      approval: await page.locator(".approval-card").innerText(),
+      inspector: await page.locator(".inspector").innerText(),
+      settings: appearanceSettingsText,
+    };
+    await page.evaluate((requestId) => window.__mock.emitResolved(requestId), primaryApprovalId);
+    await page.waitForFunction(() => document.title === "Codex CLI Desktop");
+    await page.waitForSelector(".approval-card", { state: "detached" });
+    await page.waitForSelector(".approval-jump-banner", { state: "detached" });
+    const clearedAttentionState = await page.evaluate(() => ({
+      title: document.title,
+      pendingBadge: Boolean(document.querySelector(".pending-badge")),
+      approvalCards: document.querySelectorAll(".approval-card").length,
+      approvalRows: document.querySelectorAll(".approval-row-badge").length,
+      approvalProjects: document.querySelectorAll(".project-approval-badge").length,
+      jumpBanner: Boolean(document.querySelector(".approval-jump-banner")),
+    }));
+    await page.evaluate(() => {
+      window.__mock.emitNotification("turn/completed", {
+        threadId: "019b-test-thread-file-tree",
+        turn: {
+          id: "turn-other-completed",
+          status: "completed",
+          items: [],
+          error: null,
+          startedAt: Math.floor(Date.now() / 1000) - 42,
+          completedAt: Math.floor(Date.now() / 1000),
+          durationMs: 42000,
+        },
+      });
+    });
+    await page.waitForSelector(".completion-jump-banner");
+    await page.waitForSelector(".completion-attention-bar");
+    await page.waitForSelector(".completion-row-badge");
+    await page.waitForFunction(() =>
+      document.title.startsWith("(1) 已完成"),
+    );
+    const completionAlertState = await page.evaluate(() => {
+      const otherThreadRow = [...document.querySelectorAll(".thread-item")].find(
+        (item) => item.textContent?.includes("文件树与 Diff 面板"),
+      );
+      const projectRow = [...document.querySelectorAll(".project-item")].find(
+        (item) => item.textContent?.includes("WuuHuu Harness"),
+      );
+      return {
+        title: document.title,
+        sidebarBanner: document.querySelector(".completion-jump-banner")?.textContent || "",
+        attentionBar: document.querySelector(".completion-attention-bar")?.textContent || "",
+        rowBadge: otherThreadRow?.querySelector(".completion-row-badge")?.textContent || "",
+        projectBadge:
+          projectRow?.querySelector(".project-completion-badge")?.textContent || "",
+        topBadge: document.querySelector(".completion-badge")?.textContent || "",
+        systemNotifications: window.__mock.listeners.completionNotifications,
+      };
+    });
+    await page.waitForTimeout(260);
+    await page.screenshot({
+      path: path.join(screenshotDir, "15-background-completion-alert.png"),
+    });
+    await page.locator(".completion-attention-bar__action").click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ===
+        "文件树与 Diff 面板",
+    );
+    await page.waitForFunction(() => document.title === "Codex CLI Desktop");
+    const completionJumpState = await page.evaluate(() => ({
+      activeTitle:
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ||
+        "",
+      title: document.title,
+      sidebarBanner: Boolean(document.querySelector(".completion-jump-banner")),
+      attentionBar: Boolean(document.querySelector(".completion-attention-bar")),
+      completionRows: document.querySelectorAll(".completion-row-badge").length,
+      completionProjects: document.querySelectorAll(".project-completion-badge").length,
+      topBadge: Boolean(document.querySelector(".completion-badge")),
+    }));
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".app-shell.has-background");
+    await page.waitForFunction(
+      (accent) =>
+        localStorage.getItem("codex-desktop-accent") === accent &&
+        document.querySelector(".background-thumbnail") === null,
+      backgroundState.accent,
+    );
+    const restoredBackground = await page.evaluate(() => ({
+      className: document.querySelector(".app-shell")?.className || "",
+      accent: localStorage.getItem("codex-desktop-accent"),
+      opacity: localStorage.getItem("codex-desktop-background-opacity"),
+      appliedOpacity: getComputedStyle(
+        document.querySelector(".app-shell"),
+        "::before",
+      ).opacity,
+      pinnedProjects: JSON.parse(
+        localStorage.getItem("codex-desktop-pinned-projects") || "[]",
+      ),
+      pinnedThreads: JSON.parse(
+        localStorage.getItem("codex-desktop-pinned-threads") || "[]",
+      ),
+    }));
+    const focusRequestId = await page.evaluate(() => {
+      const id = window.__mock.emitRequest("item/tool/requestUserInput", {
+        threadId: "019b-test-thread-file-tree",
+        turnId: "turn-focus-test",
+        itemId: "question-focus-test",
+        isBlocking: true,
+        autoResolutionMs: null,
+        questions: [
+          {
+            id: "confirm",
+            header: "继续执行",
+            question: "后台任务需要你的确认，是否继续？",
+            isOther: false,
+            isSecret: false,
+            options: [
+              { label: "继续", description: "继续执行任务" },
+              { label: "暂停", description: "保持暂停" },
+            ],
+          },
+        ],
+      });
+      window.__mock.emitFocusThread("019b-test-thread-file-tree");
+      return id;
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ===
+        "文件树与 Diff 面板",
+    );
+    await page.waitForSelector("text=Codex 需要你的输入");
+    const focusRequestState = await page.evaluate(() => ({
+      activeTitle:
+        document.querySelector(".thread-item.is-active .thread-item__title")?.textContent ||
+        "",
+      title: document.title,
+      approvalCard: document.querySelector(".approval-card")?.textContent || "",
+    }));
+    await page.evaluate((requestId) => window.__mock.emitResolved(requestId), focusRequestId);
+    await page.waitForFunction(() => document.title === "Codex CLI Desktop");
+    await page.waitForSelector(".approval-card", { state: "detached" });
+    await page.getByLabel("查看已归档会话").click();
+    await page.waitForTimeout(300);
+    await page
+      .locator(".thread-item")
+      .filter({ hasText: "文件树与 Diff 面板" })
+      .click();
+    await page.waitForSelector(".archived-composer-guard");
+    const archivedGuardState = await page.evaluate(() => ({
+      text: document.querySelector(".archived-composer-guard")?.textContent || "",
+      button:
+        document.querySelector(".archived-composer-guard button")?.textContent || "",
+      composerDisabled: document
+        .querySelector('textarea[aria-label="发送给 Codex 的消息"]')
+        ?.hasAttribute("disabled"),
+      archivedRows: document.querySelectorAll(".thread-item").length,
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "18-archived-restore-guard.png"),
+    });
+    await page.getByRole("button", { name: "恢复会话并继续" }).click();
+    await page.waitForSelector(".archived-composer-guard", { state: "detached" });
+    await page.waitForFunction(
+      () => window.__mock.listeners.unarchived.includes("019b-test-thread-file-tree"),
+    );
+    const restoredArchivedState = await page.evaluate(() => ({
+      unarchived: window.__mock.listeners.unarchived,
+      composerDisabled: document
+        .querySelector('textarea[aria-label="发送给 Codex 的消息"]')
+        ?.hasAttribute("disabled"),
+      guardVisible: Boolean(document.querySelector(".archived-composer-guard")),
+      activeListToggle: Boolean(
+        document.querySelector('button[aria-label="查看已归档会话"]'),
+      ),
+    }));
+    await page.evaluate(() =>
+      window.__mock.emitUpdateState({
+        phase: "available",
+        latestVersion: "0.4.3",
+        releaseName: "v0.4.3",
+        releaseDate: "2026-12-28T00:00:00.000Z",
+        releaseNotes:
+          "## 0.4.3 更新\n- 支持 GitHub Releases 一键更新\n- 显示完整功能简介\n- 安装前安全停止 Codex 任务",
+        message: "发现新版本 v0.4.3。",
+        checkedAt: Date.now(),
+      }),
+    );
+    await page.waitForSelector(".update-banner");
+    const updateBannerState = await page.evaluate(() => ({
+      title:
+        document.querySelector(".update-banner__copy strong")?.textContent || "",
+      summary:
+        document.querySelector(".update-banner__copy > span")?.textContent || "",
+      buttons: Array.from(
+        document.querySelectorAll(".update-banner button"),
+      ).map((button) => button.textContent?.trim() || ""),
+    }));
+    await page.getByRole("button", { name: "查看说明" }).click();
+    await page.waitForSelector(".update-settings-card");
+    const updateSettingsState = await page.evaluate(() => ({
+      activeTab:
+        document.querySelector(".settings-nav button.is-active span")
+          ?.textContent || "",
+      card: document.querySelector(".update-settings-card")?.textContent || "",
+      notes:
+        document.querySelector(".update-release-notes__body")?.textContent || "",
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "19-update-settings-dark.png"),
+    });
+    await page.getByLabel("关闭设置").click();
+    await page.waitForSelector(".update-settings-card", { state: "detached" });
+    await page
+      .locator(".update-banner")
+      .getByRole("button", { name: "下载更新" })
+      .click();
+    await page.waitForSelector(".update-banner__progress");
+    const updateDownloadingState = await page.evaluate(() => ({
+      title:
+        document.querySelector(".update-banner__copy strong")?.textContent || "",
+      progressWidth:
+        document.querySelector(".update-banner__progress i")?.style.width || "",
+    }));
+    await page.evaluate(() =>
+      window.__mock.emitUpdateState({
+        phase: "downloaded",
+        progressPercent: 100,
+        bytesPerSecond: null,
+        transferred: 123417000,
+        total: 123417000,
+        message: "更新已下载完成，可以重启并安装。",
+      }),
+    );
+    await page.getByRole("button", { name: "立即重启并安装" }).click();
+    await page.waitForFunction(() => window.__mock.listeners.installedUpdates === 1);
+    const updateInstallState = await page.evaluate(() => ({
+      installedUpdates: window.__mock.listeners.installedUpdates,
+      bannerText: document.querySelector(".update-banner")?.textContent || "",
+      installingSpin: Boolean(document.querySelector(".update-banner .spin")),
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "20-update-installing-dark.png"),
+    });
+    const required = [
+      checks.title.includes("Codex CLI Desktop"),
+      checks.conversation.includes("已修复连续审批时的队列消费问题"),
+      checks.conversation.includes("正在核对"),
+      citationState.count === 2 &&
+        citationState.sourceLabel.includes("航空航天概论第一章_PPT要点总结.pdf") &&
+        citationState.sourceLabel.includes("来源") &&
+        citationState.outputLabel.includes("Question-Set-solution.pdf") &&
+        citationState.outputLabel.includes("第 4 页") &&
+        !citationState.rawDirectiveVisible &&
+        citationOpenState.openedFiles.includes(
+          "D:/26Fall/航空航天概论/output/pdf/航空航天概论第一章_PPT要点总结.pdf",
+        ) &&
+        citationOpenState.errorState === 0,
+      !firstTurnText.includes("完成") &&
+        !firstTurnText.includes("已应用") &&
+        firstTurnPills === 0,
+      checks.approval.includes("npm run test -- approval-center"),
+      checks.inspector.includes("src/workbench/approval.ts"),
+      mcpSettingsText.includes("docs") && mcpSettingsText.includes("github"),
+      checks.settings.includes("预选主题色") &&
+        checks.settings.includes("背景图与自动配色") &&
+        checks.settings.includes("aurora-night.png"),
+      lightStyles.theme === "light" &&
+        lightStyles.activeTab.background === "rgb(255, 255, 255)" &&
+        lightStyles.activeProject.background === "rgb(228, 235, 247)",
+      presetCount === 11 &&
+        auroraPalette.stored === "#2dd4bf" &&
+        auroraPalette.accent.startsWith("#") &&
+        auroraPalette.selectedName?.includes("极光青"),
+      invalidAccent.stored === "#2dd4bf" &&
+        invalidAccent.error.includes("3 位或 6 位十六进制色号"),
+      customPalette.stored === "#fb7185" &&
+        customPalette.input === "#FB7185" &&
+        customPalette.accent !== auroraPalette.accent &&
+        ["#07101e", "#ffffff"].includes(customPalette.onAccent),
+      darkCustomPalette.theme === "dark" &&
+        darkCustomPalette.stored === "#fb7185" &&
+        darkCustomPalette.accent !== customPalette.accent &&
+        ["#07101e", "#ffffff"].includes(darkCustomPalette.onAccent),
+      backgroundApprovalState.title.startsWith("(2) 等待审批") &&
+        backgroundApprovalState.attentionBar.includes("有一项后台操作正在等待你审批") &&
+        backgroundApprovalState.attentionBar.includes("文件树与 Diff 面板") &&
+        backgroundApprovalState.sidebarBanner.includes("2 项操作等待审批") &&
+        backgroundApprovalState.pendingBadge.includes("2 项待审批") &&
+        backgroundApprovalState.rowBadge.includes("待审批") &&
+        backgroundApprovalState.projectBadge.includes("2") &&
+        backgroundApprovalState.activeTitle === "重构工作台审批流",
+      approvalJumpState.activeTitle === "文件树与 Diff 面板" &&
+        approvalJumpState.attentionBarVisible &&
+        approvalJumpState.attentionBar.includes("重构工作台审批流") &&
+        approvalJumpState.approvalCard.includes("文件修改审批"),
+      sidebarJumpState.activeTitle === "重构工作台审批流" &&
+        !sidebarJumpState.attentionBarVisible &&
+        sidebarJumpState.title.startsWith("(1) 等待审批") &&
+        sidebarJumpState.approvalCard.includes("命令执行审批"),
+      clearedAttentionState.title === "Codex CLI Desktop" &&
+        !clearedAttentionState.pendingBadge &&
+        clearedAttentionState.approvalCards === 0 &&
+        clearedAttentionState.approvalRows === 0 &&
+        clearedAttentionState.approvalProjects === 0 &&
+        !clearedAttentionState.jumpBanner,
+      notificationPreferencesOff.stored.completion === false &&
+        notificationPreferencesOff.stored.approval === true &&
+        notificationPreferencesOff.main.completion === false &&
+        notificationPreferencesOff.main.approval === true &&
+        notificationPreferencesOn.stored.completion === true &&
+        notificationPreferencesOn.main.completion === true,
+      completionAlertState.title.startsWith("(1) 已完成") &&
+        completionAlertState.sidebarBanner.includes("后台对话已完成") &&
+        completionAlertState.sidebarBanner.includes("文件树与 Diff 面板") &&
+        completionAlertState.attentionBar.includes("有一个后台对话已完成") &&
+        completionAlertState.attentionBar.includes("查看结果") &&
+        completionAlertState.rowBadge.includes("已完成") &&
+        completionAlertState.projectBadge.includes("1") &&
+        completionAlertState.topBadge.includes("1 项已完成") &&
+        completionAlertState.systemNotifications.some(
+          (item) =>
+            item.threadId === "019b-test-thread-file-tree" &&
+            item.status === "completed" &&
+            item.title === "文件树与 Diff 面板",
+        ),
+      completionJumpState.activeTitle === "文件树与 Diff 面板" &&
+        completionJumpState.title === "Codex CLI Desktop" &&
+        !completionJumpState.sidebarBanner &&
+        !completionJumpState.attentionBar &&
+        completionJumpState.completionRows === 0 &&
+        completionJumpState.completionProjects === 0 &&
+        !completionJumpState.topBadge,
+      focusRequestState.activeTitle === "文件树与 Diff 面板" &&
+        focusRequestState.title.startsWith("(1) 等待审批") &&
+        focusRequestState.approvalCard.includes("Codex 需要你的输入"),
+      archivedGuardState.text.includes("该对话已归档") &&
+        archivedGuardState.text.includes("恢复后才能继续发送消息") &&
+        archivedGuardState.button.includes("恢复会话并继续") &&
+        archivedGuardState.composerDisabled === true &&
+        restoredArchivedState.unarchived.includes("019b-test-thread-file-tree") &&
+        !restoredArchivedState.composerDisabled &&
+        !restoredArchivedState.guardVisible &&
+        restoredArchivedState.activeListToggle,
+      updateBannerState.title.includes("发现新版本 v0.4.3") &&
+        updateBannerState.summary.includes("支持 GitHub Releases 一键更新") &&
+        updateBannerState.buttons.includes("查看说明") &&
+        updateBannerState.buttons.includes("下载更新") &&
+        updateSettingsState.activeTab.includes("版本与更新") &&
+        updateSettingsState.card.includes("v0.4.2") &&
+        updateSettingsState.card.includes("v0.4.3") &&
+        updateSettingsState.notes.includes("显示完整功能简介") &&
+        updateDownloadingState.title.includes("18%") &&
+        updateDownloadingState.progressWidth === "18%" &&
+        updateInstallState.installedUpdates === 1 &&
+        updateInstallState.bannerText.includes("正在重启并安装更新") &&
+        updateInstallState.installingSpin,
+      projectMenuText.includes("置顶项目") &&
+        projectMenuText.includes("在此项目新建会话") &&
+        projectMenuText.includes("打开项目目录") &&
+        threadMenuText.includes("置顶对话") &&
+        threadMenuText.includes("分叉对话") &&
+        threadMenuText.includes("归档对话") &&
+        threadMenuText.includes("复制会话 ID"),
+      pinnedState.projectIds.includes("019b-test-project-design") &&
+        pinnedState.threadIds.includes("019b-test-thread-file-tree") &&
+        pinnedState.projects.indexOf("Design Tokens") <
+          pinnedState.projects.indexOf("WuuHuu Harness") &&
+        pinnedState.threads[0] === "文件树与 Diff 面板" &&
+        pinnedState.divider.includes("其他对话"),
+      projectSearchResult.includes("Design Tokens") &&
+        !projectSearchResult.includes("WuuHuu Harness") &&
+        emptyProjectSearch.includes("没有匹配的项目"),
+      Boolean(sidebarBoxBefore) &&
+        Boolean(inspectorBoxBefore) &&
+        Boolean(sidebarBoxResized) &&
+        Boolean(inspectorBoxResized) &&
+        sidebarBoxResized.width >= sidebarBoxBefore.width + 30 &&
+        inspectorBoxResized.width >= inspectorBoxBefore.width + 25 &&
+        resizedWidths.sidebar >= 340 &&
+        resizedWidths.inspector >= 450 &&
+        Math.abs(resetWidths.sidebar - 292) <= 2 &&
+        Math.abs(resetWidths.inspector - 410) <= 2,
+      backgroundState.className.includes("has-background") &&
+        /^#[0-9a-f]{6}$/.test(backgroundState.accent || "") &&
+        backgroundState.accent !== "#fb7185" &&
+        defaultOpacity.stored === "82" &&
+        defaultOpacity.applied === "0.82" &&
+        backgroundState.opacity === "92" &&
+        backgroundState.appliedOpacity === "0.92" &&
+        backgroundState.opacityLabel.includes("92%") &&
+        backgroundState.message.includes("提取主题色") &&
+        backgroundState.thumbnail &&
+        backgroundState.cssImage.includes("blob:"),
+      restoredBackground.className.includes("has-background") &&
+        restoredBackground.accent === backgroundState.accent &&
+        restoredBackground.opacity === "92" &&
+        restoredBackground.appliedOpacity === "0.92" &&
+        restoredBackground.pinnedProjects.includes("019b-test-project-design") &&
+        restoredBackground.pinnedThreads.includes("019b-test-thread-file-tree"),
+    ];
+    if (errors.length > 0 || required.some((value) => !value)) {
+      throw new Error(
+        JSON.stringify(
+          {
+            errors,
+            failedChecks: required
+              .map((value, index) => ({ check: index + 1, passed: value }))
+              .filter((item) => !item.passed),
+            approvalJumpState,
+            sidebarJumpState,
+            clearedAttentionState,
+            notificationPreferencesOff,
+            notificationPreferencesOn,
+            completionAlertState,
+            completionJumpState,
+            focusRequestState,
+            citationState,
+            citationOpenState,
+            archivedGuardState,
+            restoredArchivedState,
+            updateBannerState,
+            updateSettingsState,
+            updateDownloadingState,
+            updateInstallState,
+            defaultOpacity,
+            backgroundState,
+            restoredBackground,
+            title: checks.title,
+          },
+          null,
+          2,
+        ),
+      );
+    }
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          screenshots: [
+            "01-empty-workbench-dark.png",
+            "02-approval-workbench-dark.png",
+            "03-changes-dark.png",
+            "04-approval-workbench-light.png",
+            "05-settings-light.png",
+            "06-accent-presets-light.png",
+            "07-accent-custom-light.png",
+            "08-accent-custom-dark.png",
+            "09-context-menu-project.png",
+            "10-pinned-sidebar.png",
+            "11-resizable-panels.png",
+            "12-background-settings-dark.png",
+            "13-workbench-background.png",
+            "14-background-approval-alert.png",
+            "15-background-completion-alert.png",
+            "16-notification-settings-light.png",
+            "17-file-citations-dark.png",
+            "18-archived-restore-guard.png",
+            "19-update-settings-dark.png",
+            "20-update-installing-dark.png",
+          ],
+          viewport: "1520x960",
+          note: "Renderer smoke test used the typed in-browser test fixture. Backend protocol tests run separately against the installed official Codex CLI.",
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.httpServer.close(resolve));
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+  process.exitCode = 1;
+});

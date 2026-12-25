@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-electron/
+release/
+.npm-cache/
+.electron-cache/
+.electron-dist/
+.electron-builder-cache/
+.probe-codex-home/
+.probe-*/
+tmp/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

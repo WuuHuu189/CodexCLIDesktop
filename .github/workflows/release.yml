@@ -1,0 +1,101 @@
+name: Publish Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify release tag and notes
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          $expectedTag = "v$version"
+          if ("${{ github.ref_name }}" -ne $expectedTag) {
+            throw "Tag ${{ github.ref_name }} does not match package.json version $version."
+          }
+          if (-not (Test-Path -LiteralPath release-notes.md)) {
+            throw "release-notes.md is required before publishing."
+          }
+          $notes = Get-Content -LiteralPath release-notes.md -Raw -Encoding UTF8
+          if (-not $notes.TrimStart().StartsWith("# $expectedTag")) {
+            throw "release-notes.md must start with '# $expectedTag'."
+          }
+
+      - name: Install dependencies
+        env:
+          electron_config_cache: ${{ github.workspace }}\.electron-cache
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production bundles
+        run: npm run build
+
+      - name: Run renderer smoke test
+        run: node scripts/ui-smoke.mjs
+
+      - name: Package Windows artifacts
+        run: node scripts/package.mjs nsis --publish never
+
+      - name: Verify updater artifacts
+        run: node scripts/verify-update-artifacts.mjs
+
+      - name: Stage and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $version = (Get-Content -LiteralPath package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          $tag = "v$version"
+          $installer = "release/Codex-CLI-Desktop-$version-x64-Setup.exe"
+          $blockmap = "$installer.blockmap"
+          $title = "Codex CLI Desktop $tag"
+
+          $isDraft = gh release view $tag --json isDraft --jq ".isDraft" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag $installer $blockmap release/latest.yml --draft --title $title --notes-file release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create draft release $tag." }
+          } elseif ($isDraft -eq "true") {
+            gh release upload $tag $installer $blockmap release/latest.yml --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Failed to upload draft release $tag." }
+          } else {
+            throw "Release $tag is already published and cannot be replaced."
+          }
+
+          gh release edit $tag --draft=false --title $title --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "Failed to publish release $tag." }
+          $assetNames = gh release view $tag --json assets --jq ".assets[].name"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to verify release assets." }
+          foreach ($asset in @(
+            "Codex-CLI-Desktop-$version-x64-Setup.exe",
+            "Codex-CLI-Desktop-$version-x64-Setup.exe.blockmap",
+            "latest.yml"
+          )) {
+            if ($assetNames -notcontains $asset) {
+              throw "Published release is missing asset: $asset"
+            }
+          }
