@@ -9,7 +9,7 @@ directories:
 publish:
   provider: github
   owner: WuuHuu189
-  repo: codex-cli-desktop
+  repo: CodexCLIDesktop
   releaseType: release
 releaseInfo:
   releaseNotesFile: release-notes.md

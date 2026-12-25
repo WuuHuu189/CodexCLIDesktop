@@ -1,5 +1,5 @@
 {
-  "name": "codex-cli-desktop",
+  "name": "CodexCLIDesktop",
   "version": "0.4.2",
   "private": true,
   "description": "A modern Windows desktop GUI for the official Codex CLI App Server.",
@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/WuuHuu189/codex-cli-desktop.git"
+    "url": "https://github.com/WuuHuu189/CodexCLIDesktop.git"
   },
   "type": "module",
   "main": "dist-electron/main.cjs",

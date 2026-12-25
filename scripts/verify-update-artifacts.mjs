@@ -70,7 +70,7 @@ if (expectedSha512 !== sha512) {
 for (const requiredLine of [
   "provider: github",
   "owner: WuuHuu189",
-  "repo: codex-cli-desktop",
+  "repo: CodexCLIDesktop",
 ]) {
   if (!appUpdate.includes(requiredLine)) {
     throw new Error(`app-update.yml 缺少配置：${requiredLine}`);
@@ -109,7 +109,7 @@ process.stdout.write(
       appUpdate: {
         provider: "github",
         owner: "WuuHuu189",
-        repo: "codex-cli-desktop",
+        repo: "CodexCLIDesktop",
       },
       releaseNotes: true,
     },

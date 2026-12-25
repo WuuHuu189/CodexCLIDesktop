@@ -23,11 +23,11 @@ release\Codex-CLI-Desktop-0.4.2-x64-Setup.exe
 ```
 
 - 大小：约 123 MB（NSIS，x64）
-- SHA-256：`F60AC33F9FD2847ADA3EACCD5575E97DD7A33AE3B5F95C363E6DC8E264AA52B3`
+- SHA-256：`A4722EA95C9008DB2D46298DC3907FE2BB7C8C1D5852ACD4E16A2B4588F66F3C`
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
 - 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.4.2-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
-- 分享包大小约 123 MB，SHA-256：`FE226EE790930061F4D30117E88E0989CBB85354E027CF1D1AFAC51A00293901`。
+- 分享包大小约 123 MB，SHA-256：`BCC5BFA2AB77EBB0252E979F83C825FDD849FD2C11F7AE8EA36B3C2EB8711498`。
 
 应用首次启动会自动寻找官方 Codex CLI，并直接使用其原有 `CODEX_HOME`、登录状态、配置、会话与 Skills，不需要重新登录或导入会话。
 
@@ -65,7 +65,7 @@ npm run protocol:generate # 从本机官方 CLI 重新生成协议绑定与 Sche
 
 ### 发布 GitHub 更新
 
-发布配置位于 `electron-builder.yml`，当前目标仓库为公开仓库 `WuuHuu189/codex-cli-desktop`：
+发布配置位于 `electron-builder.yml`，当前目标仓库为公开仓库 `WuuHuu189/CodexCLIDesktop`：
 
 1. 修改 `package.json` 的版本号。
 2. 将本次面向朋友的功能简介写入 `release-notes.md`，首行必须为 `# v<version>`。

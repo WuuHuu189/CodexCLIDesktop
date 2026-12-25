@@ -183,7 +183,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> codex-cli-desktop@0.4.2 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.4.2 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
             },
             {
               id: "file-1",
