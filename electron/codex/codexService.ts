@@ -9,18 +9,33 @@ import type {
   ConnectionState,
   DiagnosticsSnapshot,
   FeatureRecord,
+  HookGroup,
   JsonValue,
   LoginStartResult,
+  MarketplaceAddInput,
+  MarketplaceAddResult,
+  McpOauthLoginResult,
+  McpResourceReadInput,
+  McpServerConfigInput,
+  McpServerConfigRecord,
   McpServerRecord,
+  McpToolCallInput,
   ModelOption,
   NotificationEnvelope,
   PermissionProfile,
+  PluginCatalogSnapshot,
+  PluginDetailRecord,
+  PluginInstallInput,
+  PluginInstallResult,
   PluginRecord,
+  PluginSearchRecord,
+  PluginSearchResultPage,
   ProjectRecord,
   ResolvedServerRequest,
   RuntimeStatus,
   ServerRequestEnvelope,
   SettingsSnapshot,
+  SkillEnablementInput,
   SkillGroup,
   ThreadListQuery,
   ThreadListResult,
@@ -71,6 +86,14 @@ function asNullableString(value: unknown): string | null {
 
 function asNumber(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function asNullableNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((item) => String(item)) : [];
 }
 
 function errorMessage(error: unknown): string {
@@ -214,6 +237,173 @@ function emptyConfig(): ConfigSnapshot {
 
 function emptyAccount(): AccountSnapshot {
   return { account: null, userId: null, requiresOpenaiAuth: false };
+}
+
+function mapMcpServerRecord(value: unknown): McpServerRecord {
+  const item = asObject(value);
+  return {
+    name: asString(item.name),
+    runtimeStatus: asNullableString(item.runtimeStatus),
+    pluginId: asNullableString(item.pluginId),
+    httpOrigin: asNullableString(item.httpOrigin),
+    serverInfo:
+      item.serverInfo && typeof item.serverInfo === "object"
+        ? (item.serverInfo as JsonObject)
+        : null,
+    tools: asObject(item.tools),
+    resources: Array.isArray(item.resources) ? item.resources : [],
+    resourceTemplates: Array.isArray(item.resourceTemplates)
+      ? item.resourceTemplates
+      : [],
+    authStatus: asString(item.authStatus, "unknown"),
+    toolsError: asNullableString(item.toolsError),
+  };
+}
+
+function mapSkillGroups(raw: unknown): SkillGroup[] {
+  const data = asObject(raw).data;
+  return Array.isArray(data)
+    ? data.map((entry) => {
+        const group = asObject(entry);
+        return {
+          cwd: asString(group.cwd),
+          skills: Array.isArray(group.skills)
+            ? group.skills.map((skill) => {
+                const item = asObject(skill);
+                return {
+                  name: asString(item.name),
+                  description: asString(item.description),
+                  shortDescription:
+                    asNullableString(item.shortDescription) ?? undefined,
+                  path: asString(item.path),
+                  scope: asString(item.scope),
+                  enabled: Boolean(item.enabled),
+                  pluginId: asNullableString(item.pluginId),
+                  interface: item.interface,
+                };
+              })
+            : [],
+          errors: Array.isArray(group.errors)
+            ? group.errors.map((error) => {
+                const item = asObject(error);
+                return {
+                  path: asString(item.path),
+                  message: asString(item.message),
+                };
+              })
+            : [],
+        };
+      })
+    : [];
+}
+
+function mapPluginSummary(
+  pluginValue: unknown,
+  marketplaceName: string,
+  marketplacePath: string | null = null,
+): PluginRecord {
+  const plugin = asObject(pluginValue);
+  const pluginInterface = asObject(plugin.interface);
+  return {
+    id: asString(plugin.id),
+    name: asString(plugin.name, asString(plugin.id)),
+    version: asNullableString(plugin.version),
+    localVersion: asNullableString(plugin.localVersion),
+    installed: Boolean(plugin.installed),
+    enabled: Boolean(plugin.enabled),
+    description:
+      asNullableString(pluginInterface.shortDescription) ??
+      asNullableString(pluginInterface.longDescription) ??
+      asNullableString(plugin.description),
+    keywords: Array.isArray(plugin.keywords)
+      ? plugin.keywords.map((keyword) => String(keyword))
+      : [],
+    marketplace: marketplaceName,
+    availability: plugin.availability,
+    ...(marketplacePath !== null ? { marketplacePath } : {}),
+  };
+}
+
+function mapPluginCatalog(raw: unknown): PluginCatalogSnapshot {
+  const response = asObject(raw);
+  const marketplaces = Array.isArray(response.marketplaces)
+    ? response.marketplaces
+    : [];
+  const plugins = marketplaces.flatMap((marketplaceValue) => {
+    const marketplace = asObject(marketplaceValue);
+    const marketplaceName = asString(marketplace.name, "marketplace");
+    const marketplacePath = asNullableString(marketplace.path);
+    return (Array.isArray(marketplace.plugins) ? marketplace.plugins : []).map(
+      (plugin) => mapPluginSummary(plugin, marketplaceName, marketplacePath),
+    );
+  });
+  return {
+    plugins,
+    marketplaces: marketplaces.map((marketplaceValue) => {
+      const marketplace = asObject(marketplaceValue);
+      return {
+        name: asString(marketplace.name),
+        path: asNullableString(marketplace.path),
+        pluginCount: Array.isArray(marketplace.plugins)
+          ? marketplace.plugins.length
+          : 0,
+      };
+    }),
+    errors: Array.isArray(response.marketplaceLoadErrors)
+      ? response.marketplaceLoadErrors.map((errorValue) => {
+          const item = asObject(errorValue);
+          return {
+            marketplace: asString(
+              item.marketplaceName,
+              asString(item.name, "marketplace"),
+            ),
+            message: asString(item.message, asString(item.error, "加载失败")),
+          };
+        })
+      : [],
+  };
+}
+
+function mapHookGroups(raw: unknown): HookGroup[] {
+  const data = asObject(raw).data;
+  return Array.isArray(data)
+    ? data.map((entry) => {
+        const group = asObject(entry);
+        return {
+          cwd: asString(group.cwd),
+          hooks: (Array.isArray(group.hooks) ? group.hooks : []).map(
+            (hookValue) => {
+              const hook = asObject(hookValue);
+              return {
+                key: asString(hook.key),
+                eventName: asString(hook.eventName),
+                handlerType: asString(hook.handlerType),
+                command: asNullableString(hook.command),
+                server: asNullableString(hook.server),
+                tool: asNullableString(hook.tool),
+                enabled: Boolean(hook.enabled),
+                trustStatus: asString(hook.trustStatus, "unknown"),
+                source: asString(hook.source, "unknown"),
+                sourcePath: asString(hook.sourcePath),
+                pluginId: asNullableString(hook.pluginId),
+                isManaged: Boolean(hook.isManaged),
+                timeoutSec: asNumber(hook.timeoutSec),
+              };
+            },
+          ),
+          errors: (Array.isArray(group.errors) ? group.errors : []).map(
+            (errorValue) => {
+              const item = asObject(errorValue);
+              return {
+                path: asString(item.path),
+                message: asString(item.message),
+              };
+            },
+          ),
+          warnings: stringArray(group.warnings),
+        };
+      })
+    : [];
 }
 
 export class CodexService extends EventEmitter<CodexServiceEvents> {
@@ -797,8 +987,16 @@ export class CodexService extends EventEmitter<CodexServiceEvents> {
       }
     };
 
-    const [config, account, permissions, skills, mcpServers, plugins, features] =
-      await Promise.all([
+    const [
+      config,
+      account,
+      permissions,
+      skills,
+      mcpServers,
+      plugins,
+      features,
+      hooks,
+    ] = await Promise.all([
         attempt("读取配置", this.getConfig(cwd), emptyConfig()),
         attempt("读取账户", this.getAccount(), emptyAccount()),
         attempt<PermissionProfile[]>(
@@ -823,38 +1021,7 @@ export class CodexService extends EventEmitter<CodexServiceEvents> {
           this.request("skills/list", {
             cwds: cwd ? [cwd] : [],
             forceReload: false,
-          }).then((raw) => {
-            const data = asObject(raw).data;
-            return Array.isArray(data)
-              ? data.map((entry) => {
-                  const group = asObject(entry);
-                  return {
-                    cwd: asString(group.cwd),
-                    skills: Array.isArray(group.skills)
-                      ? group.skills.map((skill) => {
-                          const item = asObject(skill);
-                          return {
-                            name: asString(item.name),
-                            description: asString(item.description),
-                            shortDescription: asNullableString(item.shortDescription) ?? undefined,
-                            path: asString(item.path),
-                            scope: asString(item.scope),
-                            enabled: Boolean(item.enabled),
-                            pluginId: asNullableString(item.pluginId),
-                            interface: item.interface,
-                          };
-                        })
-                      : [],
-                    errors: Array.isArray(group.errors)
-                      ? group.errors.map((error) => {
-                          const item = asObject(error);
-                          return { path: asString(item.path), message: asString(item.message) };
-                        })
-                      : [],
-                  };
-                })
-              : [];
-          }),
+          }).then(mapSkillGroups),
           [],
         ),
         attempt<McpServerRecord[]>(
@@ -866,26 +1033,7 @@ export class CodexService extends EventEmitter<CodexServiceEvents> {
           ).then((raw) => {
             const data = asObject(raw).data;
             return Array.isArray(data)
-              ? data.map((server) => {
-                  const item = asObject(server);
-                  return {
-                    name: asString(item.name),
-                    runtimeStatus: asNullableString(item.runtimeStatus),
-                    pluginId: asNullableString(item.pluginId),
-                    httpOrigin: asNullableString(item.httpOrigin),
-                    serverInfo:
-                      item.serverInfo && typeof item.serverInfo === "object"
-                        ? (item.serverInfo as JsonObject)
-                        : null,
-                    tools: asObject(item.tools),
-                    resources: Array.isArray(item.resources) ? item.resources : [],
-                    resourceTemplates: Array.isArray(item.resourceTemplates)
-                      ? item.resourceTemplates
-                      : [],
-                    authStatus: asString(item.authStatus, "unknown"),
-                    toolsError: asNullableString(item.toolsError),
-                  };
-                })
+              ? data.map(mapMcpServerRecord)
               : [];
           }),
           [],
@@ -899,37 +1047,7 @@ export class CodexService extends EventEmitter<CodexServiceEvents> {
               forceRefetch: false,
             },
             35_000,
-          ).then((raw) => {
-            const response = asObject(raw);
-            const marketplaces = Array.isArray(response.marketplaces)
-              ? response.marketplaces
-              : [];
-            return marketplaces.flatMap((marketplaceValue) => {
-              const marketplace = asObject(marketplaceValue);
-              const marketplaceName = asString(marketplace.name, "marketplace");
-              const entries = Array.isArray(marketplace.plugins) ? marketplace.plugins : [];
-              return entries.map((pluginValue) => {
-                const plugin = asObject(pluginValue);
-                const pluginInterface = asObject(plugin.interface);
-                return {
-                  id: asString(plugin.id),
-                  name: asString(plugin.name, asString(plugin.id)),
-                  version: asNullableString(plugin.version),
-                  localVersion: asNullableString(plugin.localVersion),
-                  installed: Boolean(plugin.installed),
-                  enabled: Boolean(plugin.enabled),
-                  description:
-                    asNullableString(pluginInterface.shortDescription) ??
-                    asNullableString(pluginInterface.longDescription),
-                  keywords: Array.isArray(plugin.keywords)
-                    ? plugin.keywords.map((keyword) => String(keyword))
-                    : [],
-                  marketplace: marketplaceName,
-                  availability: plugin.availability,
-                };
-              });
-            });
-          }),
+          ).then((raw) => mapPluginCatalog(raw).plugins),
           [],
         ),
         attempt<FeatureRecord[]>(
@@ -952,6 +1070,13 @@ export class CodexService extends EventEmitter<CodexServiceEvents> {
           }),
           [],
         ),
+        attempt<HookGroup[]>(
+          "读取 Hooks",
+          this.request("hooks/list", {
+            cwds: cwd ? [cwd] : [],
+          }).then(mapHookGroups),
+          [],
+        ),
       ]);
 
     return {
@@ -962,8 +1087,475 @@ export class CodexService extends EventEmitter<CodexServiceEvents> {
       mcpServers,
       plugins,
       features,
+      hooks,
       warnings,
     };
+  }
+
+  private async readRawConfig(cwd?: string | null): Promise<JsonObject> {
+    const response = asObject(
+      await this.request("config/read", {
+        includeLayers: false,
+        cwd: cwd ?? null,
+      }),
+    );
+    return asObject(response.config);
+  }
+
+  private assertMcpServerName(name: string): string {
+    const normalized = name.trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(normalized)) {
+      throw new Error("MCP Server 名称只能包含字母、数字、下划线和连字符，且最长 64 个字符。");
+    }
+    return normalized;
+  }
+
+  async listMcpConfigs(): Promise<McpServerConfigRecord[]> {
+    const config = await this.readRawConfig();
+    const servers = asObject(config.mcp_servers);
+    return Object.entries(servers).map(([name, value]) => {
+      const server = asObject(value);
+      const command = asNullableString(server.command);
+      const url = asNullableString(server.url);
+      return {
+        name,
+        transport: url ? "http" : command ? "stdio" : "unknown",
+        command,
+        args: stringArray(server.args),
+        cwd: asNullableString(server.cwd),
+        url,
+        envKeys: Object.keys(asObject(server.env)),
+        httpHeaderKeys: Object.keys(asObject(server.http_headers)),
+        bearerTokenEnvVar: asNullableString(server.bearer_token_env_var),
+        startupTimeoutSec: asNullableNumber(server.startup_timeout_sec),
+        toolTimeoutSec: asNullableNumber(server.tool_timeout_sec),
+        enabled: server.enabled !== false,
+        required: Boolean(server.required),
+      };
+    });
+  }
+
+  async saveMcpServer(input: McpServerConfigInput): Promise<void> {
+    const name = this.assertMcpServerName(input.name);
+    const rawConfig = await this.readRawConfig();
+    const servers = asObject(rawConfig.mcp_servers);
+    const current = asObject(servers[name]);
+    const next: JsonObject = { ...current };
+
+    if (input.transport === "stdio") {
+      const command = input.command?.trim() ?? "";
+      if (!command) {
+        throw new Error("stdio MCP Server 必须填写启动命令。");
+      }
+      next.command = command;
+      next.args = input.args ?? [];
+      const cwd = input.cwd?.trim() ?? "";
+      if (cwd) {
+        next.cwd = cwd;
+      } else {
+        delete next.cwd;
+      }
+      delete next.url;
+    } else {
+      const url = input.url?.trim() ?? "";
+      if (!/^https?:\/\//i.test(url)) {
+        throw new Error("HTTP MCP Server 必须填写有效的 http/https URL。");
+      }
+      next.url = url;
+      delete next.command;
+      delete next.args;
+      delete next.cwd;
+    }
+
+    const bearerTokenEnvVar = input.bearerTokenEnvVar?.trim() ?? "";
+    if (bearerTokenEnvVar) {
+      next.bearer_token_env_var = bearerTokenEnvVar;
+    } else {
+      delete next.bearer_token_env_var;
+    }
+    if (input.startupTimeoutSec === null || input.startupTimeoutSec === undefined) {
+      delete next.startup_timeout_sec;
+    } else if (
+      Number.isFinite(input.startupTimeoutSec) &&
+      input.startupTimeoutSec > 0
+    ) {
+      next.startup_timeout_sec = Math.round(input.startupTimeoutSec);
+    }
+    if (input.toolTimeoutSec === null || input.toolTimeoutSec === undefined) {
+      delete next.tool_timeout_sec;
+    } else if (Number.isFinite(input.toolTimeoutSec) && input.toolTimeoutSec > 0) {
+      next.tool_timeout_sec = Math.round(input.toolTimeoutSec);
+    }
+    if (typeof input.enabled === "boolean") {
+      next.enabled = input.enabled;
+    }
+    if (typeof input.required === "boolean") {
+      next.required = input.required;
+    }
+
+    const applyPatch = (
+      key: "env" | "http_headers",
+      patch: Record<string, string | null> | undefined,
+    ) => {
+      if (!patch || Object.keys(patch).length === 0) {
+        return;
+      }
+      const merged = { ...asObject(current[key]) };
+      for (const [entryKey, entryValue] of Object.entries(patch)) {
+        const normalizedKey = entryKey.trim();
+        if (!normalizedKey) {
+          continue;
+        }
+        if (entryValue === null) {
+          delete merged[normalizedKey];
+        } else {
+          merged[normalizedKey] = entryValue;
+        }
+      }
+      if (Object.keys(merged).length > 0) {
+        next[key] = merged;
+      } else {
+        delete next[key];
+      }
+    };
+    applyPatch("env", input.envPatch);
+    applyPatch("http_headers", input.httpHeadersPatch);
+
+    await this.request(
+      "config/value/write",
+      {
+        keyPath: `mcp_servers.${name}`,
+        value: next,
+        mergeStrategy: "replace",
+      },
+      30_000,
+    );
+    await this.request("config/mcpServer/reload", {}, 60_000);
+  }
+
+  async deleteMcpServer(name: string): Promise<void> {
+    const normalized = this.assertMcpServerName(name);
+    await this.request(
+      "config/value/write",
+      {
+        keyPath: `mcp_servers.${normalized}`,
+        value: null,
+        mergeStrategy: "replace",
+      },
+      30_000,
+    );
+    await this.request("config/mcpServer/reload", {}, 60_000);
+  }
+
+  async reloadMcpServers(): Promise<void> {
+    await this.request("config/mcpServer/reload", {}, 60_000);
+  }
+
+  async startMcpOauthLogin(name: string): Promise<McpOauthLoginResult> {
+    const normalized = this.assertMcpServerName(name);
+    const response = asObject(
+      await this.request(
+        "mcpServer/oauth/login",
+        {
+          name: normalized,
+          timeoutSecs: 300,
+        },
+        310_000,
+      ),
+    );
+    return {
+      authorizationUrl: asString(response.authorizationUrl),
+    };
+  }
+
+  async getMcpServerDetail(name: string): Promise<McpServerRecord> {
+    const normalized = this.assertMcpServerName(name);
+    const response = asObject(
+      await this.request(
+        "mcpServerStatus/list",
+        {
+          limit: 1,
+          detail: "full",
+          serverName: normalized,
+        },
+        60_000,
+      ),
+    );
+    const data = Array.isArray(response.data) ? response.data : [];
+    return mapMcpServerRecord(data[0] ?? { name: normalized });
+  }
+
+  async callMcpTool(input: McpToolCallInput): Promise<JsonValue> {
+    const response = await this.request(
+      "mcpServer/tool/call",
+      {
+        threadId: input.threadId,
+        server: input.server,
+        tool: input.tool,
+        arguments: input.arguments ?? {},
+      },
+      120_000,
+    );
+    return response as JsonValue;
+  }
+
+  async readMcpResource(input: McpResourceReadInput): Promise<JsonValue> {
+    const response = await this.request(
+      "mcpServer/resource/read",
+      {
+        server: input.server,
+        uri: input.uri,
+        threadId: input.threadId ?? null,
+      },
+      60_000,
+    );
+    return response as JsonValue;
+  }
+
+  async reloadSkills(cwd?: string | null): Promise<void> {
+    await this.request("skills/list", {
+      cwds: cwd ? [cwd] : [],
+      forceReload: true,
+    });
+  }
+
+  async setSkillEnabled(input: SkillEnablementInput): Promise<void> {
+    const params: JsonObject = { enabled: input.enabled };
+    if (input.path) {
+      params.path = input.path;
+    } else if (input.name) {
+      params.name = input.name;
+    } else {
+      throw new Error("启用或停用 Skill 时必须提供名称或路径。");
+    }
+    await this.request("skills/config/write", params, 30_000);
+  }
+
+  async setSkillExtraRoots(roots: string[]): Promise<void> {
+    const normalized = [
+      ...new Set(roots.map((root) => root.trim()).filter(Boolean)),
+    ];
+    await this.request(
+      "skills/extraRoots/set",
+      { extraRoots: normalized },
+      30_000,
+    );
+  }
+
+  async getPluginCatalog(
+    cwd?: string | null,
+    forceRefetch = false,
+  ): Promise<PluginCatalogSnapshot> {
+    const response = await this.request(
+      "plugin/list",
+      {
+        cwds: cwd ? [cwd] : null,
+        forceRefetch,
+      },
+      60_000,
+    );
+    return mapPluginCatalog(response);
+  }
+
+  async searchPlugins(input: {
+    searchTerm: string;
+    cwd?: string | null;
+    limit?: number;
+  }): Promise<PluginSearchResultPage> {
+    const response = asObject(
+      await this.request(
+        "plugin/search",
+        {
+          searchTerm: input.searchTerm.trim(),
+          cwds: input.cwd ? [input.cwd] : null,
+          limit: input.limit ?? 50,
+        },
+        60_000,
+      ),
+    );
+    const data: PluginSearchRecord[] = (
+      Array.isArray(response.data) ? response.data : []
+    ).map((resultValue) => {
+      const result = asObject(resultValue);
+      const marketplaceName = asString(result.marketplaceName, "marketplace");
+      const marketplacePath = asNullableString(result.marketplacePath);
+      const plugin = mapPluginSummary(
+        result.plugin,
+        marketplaceName,
+        marketplacePath,
+      );
+      return {
+        ...plugin,
+        marketplacePath,
+      };
+    });
+    return {
+      data,
+      nextCursor: asNullableString(response.nextCursor),
+    };
+  }
+
+  async readPlugin(input: {
+    pluginName: string;
+    marketplacePath?: string | null;
+    remoteMarketplaceName?: string | null;
+  }): Promise<PluginDetailRecord> {
+    const params: JsonObject = { pluginName: input.pluginName };
+    if (input.marketplacePath) {
+      params.marketplacePath = input.marketplacePath;
+    }
+    if (input.remoteMarketplaceName) {
+      params.remoteMarketplaceName = input.remoteMarketplaceName;
+    }
+    const response = asObject(
+      await this.request("plugin/read", params, 60_000),
+    );
+    const detail = asObject(response.plugin);
+    const marketplaceName = asString(detail.marketplaceName, "marketplace");
+    const marketplacePath = asNullableString(detail.marketplacePath);
+    const summary = mapPluginSummary(
+      detail.summary ?? {},
+      marketplaceName,
+      marketplacePath,
+    );
+    return {
+      summary,
+      marketplacePath,
+      description:
+        asNullableString(detail.description) ?? summary.description ?? null,
+      skills: (Array.isArray(detail.skills) ? detail.skills : [])
+        .map((skillValue) => {
+          const skill = asObject(skillValue);
+          return asString(skill.name);
+        })
+        .filter(Boolean),
+      mcpServers: stringArray(detail.mcpServers),
+      apps: (Array.isArray(detail.apps) ? detail.apps : [])
+        .map((appValue) => {
+          const app = asObject(appValue);
+          return asString(app.name, asString(app.id));
+        })
+        .filter(Boolean),
+      hooks: (Array.isArray(detail.hooks) ? detail.hooks : [])
+        .map((hookValue) => {
+          const hook = asObject(hookValue);
+          return asString(hook.name, asString(hook.key, "hook"));
+        })
+        .filter(Boolean),
+      scheduledTasks: Array.isArray(detail.scheduledTasks)
+        ? detail.scheduledTasks.length
+        : null,
+    };
+  }
+
+  async installPlugin(input: PluginInstallInput): Promise<PluginInstallResult> {
+    const params: JsonObject = {
+      pluginName: input.pluginName,
+      installAttemptId: randomUUID(),
+    };
+    if (input.marketplacePath) {
+      params.marketplacePath = input.marketplacePath;
+    }
+    if (input.remoteMarketplaceName) {
+      params.remoteMarketplaceName = input.remoteMarketplaceName;
+    }
+    const response = asObject(
+      await this.request("plugin/install", params, 180_000),
+    );
+    return {
+      appsNeedingAuth: (
+        Array.isArray(response.appsNeedingAuth)
+          ? response.appsNeedingAuth
+          : []
+      ).map((appValue) => {
+        const app = asObject(appValue);
+        return {
+          id: asString(app.id),
+          name: asString(app.name, asString(app.id)),
+          description: asNullableString(app.description),
+          installUrl: asNullableString(app.installUrl),
+        };
+      }),
+      authPolicy: asNullableString(response.authPolicy),
+    };
+  }
+
+  async uninstallPlugin(pluginId: string): Promise<void> {
+    if (!pluginId.trim()) {
+      throw new Error("缺少 Plugin ID。");
+    }
+    await this.request(
+      "plugin/uninstall",
+      { pluginId: pluginId.trim() },
+      90_000,
+    );
+  }
+
+  async reconcilePlugins(reason?: string | null): Promise<void> {
+    await this.request(
+      "plugin/reconcile",
+      { reason: reason?.trim() || null },
+      90_000,
+    );
+  }
+
+  async addMarketplace(
+    input: MarketplaceAddInput,
+  ): Promise<MarketplaceAddResult> {
+    const source = input.source.trim();
+    if (!source) {
+      throw new Error("请输入 Marketplace 的 Git 地址或本地路径。");
+    }
+    const params: JsonObject = { source };
+    if (input.refName?.trim()) {
+      params.refName = input.refName.trim();
+    }
+    if (input.sparsePaths?.length) {
+      params.sparsePaths = input.sparsePaths;
+    }
+    const response = asObject(
+      await this.request("marketplace/add", params, 180_000),
+    );
+    return {
+      marketplaceName: asString(response.marketplaceName),
+      alreadyAdded: Boolean(response.alreadyAdded),
+      installedRoot: asString(response.installedRoot),
+    };
+  }
+
+  async removeMarketplace(name: string): Promise<void> {
+    if (!name.trim()) {
+      throw new Error("缺少 Marketplace 名称。");
+    }
+    await this.request(
+      "marketplace/remove",
+      { marketplaceName: name.trim() },
+      60_000,
+    );
+  }
+
+  async upgradeMarketplace(name?: string | null): Promise<void> {
+    await this.request(
+      "marketplace/upgrade",
+      { marketplaceName: name?.trim() || null },
+      180_000,
+    );
+  }
+
+  async setExperimentalFeatures(
+    enablement: Record<string, boolean>,
+  ): Promise<void> {
+    const normalized = Object.fromEntries(
+      Object.entries(enablement).filter(([name]) => Boolean(name.trim())),
+    );
+    if (Object.keys(normalized).length === 0) {
+      return;
+    }
+    await this.request(
+      "experimentalFeature/enablement/set",
+      { enablement: normalized },
+      30_000,
+    );
   }
 
   async getDiagnostics(): Promise<DiagnosticsSnapshot> {

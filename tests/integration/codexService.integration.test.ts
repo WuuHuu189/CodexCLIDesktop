@@ -184,10 +184,39 @@ describe("CodexService against the real local App Server", () => {
     expect(Array.isArray(settings.mcpServers)).toBe(true);
     expect(Array.isArray(settings.plugins)).toBe(true);
     expect(Array.isArray(settings.features)).toBe(true);
+    expect(Array.isArray(settings.hooks)).toBe(true);
+
+    const catalog = await service.getPluginCatalog(workspace, false);
+    expect(Array.isArray(catalog.plugins)).toBe(true);
+    expect(Array.isArray(catalog.marketplaces)).toBe(true);
 
     const diagnostics = await service.getDiagnostics();
     expect(diagnostics.runtime.state).toBe("ready");
     expect(diagnostics.server).toBeTruthy();
     expect(diagnostics.logs.length).toBeGreaterThan(0);
+  });
+
+  it("writes, reads, and deletes MCP config in the isolated CODEX_HOME", async () => {
+    const name = "desktop_test_mcp";
+    await service.saveMcpServer({
+      name,
+      transport: "stdio",
+      command: "node",
+      args: ["-e", "process.exit(0)"],
+      enabled: false,
+      required: false,
+      envPatch: { DESKTOP_TEST_ENV: "1" },
+    });
+    const configs = await service.listMcpConfigs();
+    const saved = configs.find((item) => item.name === name);
+    expect(saved).toBeTruthy();
+    expect(saved?.transport).toBe("stdio");
+    expect(saved?.command).toBe("node");
+    expect(saved?.enabled).toBe(false);
+    expect(saved?.envKeys).toContain("DESKTOP_TEST_ENV");
+
+    await service.deleteMcpServer(name);
+    const afterDelete = await service.listMcpConfigs();
+    expect(afterDelete.some((item) => item.name === name)).toBe(false);
   });
 });

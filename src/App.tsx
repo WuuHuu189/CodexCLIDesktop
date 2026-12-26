@@ -364,6 +364,7 @@ export default function App() {
   const wasReadyRef = useRef(false);
   const nextToastId = useRef(1);
   const conversationScrollRef = useRef<HTMLDivElement>(null);
+  const conversationScrollFrameRef = useRef<number | null>(null);
   const stickToBottomRef = useRef(true);
   const refreshThreadsRef = useRef<() => Promise<void>>(async () => {});
   const refreshSelectedThreadRef = useRef<() => Promise<void>>(async () => {});
@@ -393,6 +394,29 @@ export default function App() {
     window.setTimeout(() => {
       setToasts((current) => current.filter((toast) => toast.id !== id));
     }, tone === "error" ? 6_000 : 3_800);
+  }, []);
+
+  const scheduleScrollToBottom = useCallback(() => {
+    if (!stickToBottomRef.current || conversationScrollFrameRef.current !== null) {
+      return;
+    }
+    conversationScrollFrameRef.current = window.requestAnimationFrame(() => {
+      conversationScrollFrameRef.current = null;
+      const element = conversationScrollRef.current;
+      if (!element || !stickToBottomRef.current) {
+        return;
+      }
+      element.scrollTop = element.scrollHeight;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (conversationScrollFrameRef.current !== null) {
+        window.cancelAnimationFrame(conversationScrollFrameRef.current);
+        conversationScrollFrameRef.current = null;
+      }
+    };
   }, []);
 
   const openSettings = useCallback(
@@ -1047,14 +1071,24 @@ export default function App() {
   }, [modal, settingsOpen]);
 
   useEffect(() => {
-    const element = conversationScrollRef.current;
-    if (!element || !stickToBottomRef.current) {
+    scheduleScrollToBottom();
+  }, [thread, optimisticMessage, requests.length, scheduleScrollToBottom]);
+
+  useEffect(() => {
+    const viewport = conversationScrollRef.current;
+    const content = viewport?.querySelector(".conversation");
+    if (!viewport || !content || typeof ResizeObserver === "undefined") {
       return;
     }
-    element.scrollTop = element.scrollHeight;
-  }, [thread, optimisticMessage, requests.length]);
+    const observer = new ResizeObserver(() => {
+      scheduleScrollToBottom();
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [thread?.id, scheduleScrollToBottom]);
 
   const handleSelectThread = async (threadId: string, archived = showArchived) => {
+    stickToBottomRef.current = true;
     selectedThreadIdRef.current = threadId;
     setSelectedThreadId(threadId);
     setSelectedThreadArchived(archived);
@@ -1104,6 +1138,7 @@ export default function App() {
           nextThread,
           ...current.filter((item) => item.id !== nextThread.id),
         ]);
+        stickToBottomRef.current = true;
         selectedThreadIdRef.current = nextThread.id;
         setSelectedThreadId(nextThread.id);
         setSelectedThreadArchived(false);
@@ -1625,6 +1660,7 @@ export default function App() {
     try {
       const forked = await window.codexDesktop.forkThread(target.id);
       setThreads((current) => [forked, ...current.filter((item) => item.id !== forked.id)]);
+      stickToBottomRef.current = true;
       selectedThreadIdRef.current = forked.id;
       setSelectedThreadId(forked.id);
       setThread(forked);
@@ -2177,7 +2213,7 @@ export default function App() {
                 const element = event.currentTarget;
                 stickToBottomRef.current =
                   element.scrollHeight - element.scrollTop - element.clientHeight <
-                  100;
+                  64;
               }}
             >
               {threadLoading ? (
@@ -2309,6 +2345,7 @@ export default function App() {
           runtime={runtime}
           models={models}
           workspacePath={currentWorkspacePath}
+          activeThreadId={thread?.id ?? null}
           theme={theme}
           accentColor={accentColor}
           appBackgroundUrl={appBackground?.url ?? null}

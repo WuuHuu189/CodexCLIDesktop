@@ -2,9 +2,9 @@
 
 一个面向 Windows 的现代 Codex CLI 图形工作台。它不重新实现 Agent、模型调用或工具执行器，而是由 Electron 主进程启动本机官方 `codex app-server`，通过当前版本生成的 JSON-RPC 协议绑定驱动真实会话、回合、工具事件、审批、配置与历史记录。
 
-当前交付版本：`0.4.3`  
+当前交付版本：`0.5.0`  
 已验证内核：`codex-cli 0.179.0`（Windows x64）  
-最近更新：2026-12-25
+最近更新：2026-12-26
 
 完整操作说明见：[使用指南.md](使用指南.md)
 
@@ -19,15 +19,15 @@
 已生成的 Windows 安装器：
 
 ```text
-release\Codex-CLI-Desktop-0.4.3-x64-Setup.exe
+release\Codex-CLI-Desktop-0.5.0-x64-Setup.exe
 ```
 
 - 大小：约 123 MB（NSIS，x64）
-- SHA-256：`7109EF8567C03D3A43174E0CA03D97FF344EDBFFE8D3993C4D99049D51CCEF17`
+- SHA-256：`99A43F5E59D9FE9A7CD65C39205CF9E1268AA875F4DC63F44374BCE2557EFDFE`
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
-- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.4.3-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
-- 分享包大小约 123 MB，SHA-256：`2F2175B7292732156DFA22AB001C88C8FAF0A017469DEA4BF48871E1731CB9DF`。
+- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.5.0-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
+- 分享包大小约 123 MB，SHA-256：`0FFB3B8CDA6148598E8029FF69984273B8A5F184960A445514A7BFD34167AE30`。
 
 应用首次启动会自动寻找官方 Codex CLI，并直接使用其原有 `CODEX_HOME`、登录状态、配置、会话与 Skills，不需要重新登录或导入会话。
 
@@ -72,9 +72,9 @@ npm run protocol:generate # 从本机官方 CLI 重新生成协议绑定与 Sche
 3. 提交代码并创建与版本一致的标签，例如：
 
    ```powershell
-   git tag v0.4.3
+   git tag v0.5.0
    git push origin main
-   git push origin v0.4.3
+   git push origin v0.5.0
    ```
 
 4. GitHub Actions 会校验标签和说明、运行单元测试/构建/UI 冒烟、生成 NSIS、blockmap、`latest.yml`、校验 SHA-512 与资产名，然后先上传到草稿 Release，最后正式发布。
@@ -120,7 +120,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 
 1. App Server 使用 stdio 上的 JSON Lines；请求与响应采用 `{ id, method, params }` / `{ id, result | error }`，通知为 `{ method, params }`。消息体不需要 `jsonrpc` 字段。
 2. 客户端先发送 `initialize`，声明 `experimentalApi: true`、`requestAttestation: false`、`requiredHumanApproval: true`，再发送 `initialized`。
-3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.4.3)`。
+3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.5.0)`。
 4. 主题/流式事件由 `item/started`、`item/completed`、`item/agentMessage/delta`、`item/commandExecution/outputDelta`、`item/reasoning/*`、`turn/diff/updated`、`turn/completed` 等通知提供。
 5. 审批是服务端发起的请求：主路径为 `item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/permissions/requestApproval`、`item/tool/requestUserInput`、`mcpServer/elicitation/request`；适配层也保留 `execCommandApproval`、`applyPatchApproval` 兼容。
 6. 会话管理使用 `thread/start`、`thread/read`、`thread/list`、`thread/resume`、`thread/fork`、`thread/name/set`、`thread/archive`、`thread/unarchive`、`thread/delete`、`thread/search`、`thread/turns/list`。
@@ -164,6 +164,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | `electron/preload.ts` | `contextBridge` 类型化 API；渲染进程无 Node 权限 |
 | `src/state/threadEvents.ts` | 可测试的线程通知 reducer：流式文本、工具输出、文件补丁、计划、错误 |
 | `src/components/*` | 会话、执行卡片、审批中心、Inspector、设置中心、Markdown/Diff 等模块 |
+| `src/components/CapabilityPanels.tsx` | MCP 配置/OAuth/工具测试、Skills 启停与目录、Plugins/Marketplaces、实验功能与 Hooks 面板 |
 | `protocol/` | 官方 CLI 生成的协议 TS/JSON Schema 与版本记录 |
 | `scripts/` | 协议生成、Electron 构建、图标、打包、协议/服务/UI 冒烟 |
 | `.github/workflows/release.yml` | 标签触发测试、构建、界面冒烟、GitHub Release 发布 |
@@ -290,21 +291,21 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 模型目录与推理强度 | 已实现 | `model/list`；顶栏按模型提供官方 effort 选项 |
 | 默认模型/推理/审批/沙箱写入 | 已实现 | `config/value/write` 写 `model`、`model_reasoning_effort`、`approval_policy`、`sandbox_mode` |
 | 当前生效配置与来源层 | 已实现 | `config/read(includeLayers)`，敏感值脱敏 |
-| Profiles | 部分实现 | 展示官方配置层合并结果；项目级/命名 Profiles 的创建和编辑 UI 未实现 |
+| Profiles | 部分实现 | 展示官方配置层合并结果、Permission Profiles 说明与可用状态；官方没有独立 Profile 写接口，未伪造编辑能力 |
 | 认证状态 | 已实现 | ChatGPT/API Key/Bedrock/GCP 类型、套餐、workspace、邮箱等公开元数据 |
 | ChatGPT 浏览器登录 | 已实现 | `account/login/start` → 系统浏览器 → 监听 `account/login/completed` → 自动刷新 |
 | 退出登录 | 已实现 | 二次确认后 `account/logout` |
 | API Key 录入/切换 | 未实现 | 为避免密钥进入渲染进程，继续使用官方 `codex login`/CLI |
 | 权限 Profiles 列表 | 已实现 | `permissionProfile/list`，显示允许状态与描述 |
-| MCP Servers | 部分实现 | 状态、认证、工具与资源只读盘点；添加/编辑/OAuth 登录/手动调用/重载 UI 未实现 |
-| Skills | 部分实现 | 官方 `skills/list` 列表、作用域、启用状态、路径与错误；开关 UI 未实现 |
-| Plugins | 部分实现 | 市场/安装/启用/版本列表；安装、卸载、启停 UI 未实现 |
-| 功能开关 | 部分实现 | `experimentalFeature/list` 只读展示；切换 UI 未实现 |
+| MCP Servers | 已实现 | 详情、重新加载、OAuth、工具测试、Resource 读取、新增/编辑/删除官方配置；已有 Token/密码不回显 |
+| Skills | 已实现 | `skills/list`、`skills/config/write`、`skills/extraRoots/set`；支持启停、强制重扫、额外目录与错误展示 |
+| Plugins | 已实现 | 官方搜索、详情、安装、卸载、reconcile 与安装状态刷新；全局启用状态以官方返回为准 |
+| 功能开关与 Hooks | 已实现 | `experimentalFeature/enablement/set` 进程级开关；`hooks/list` 展示事件、处理类型、命令、来源与信任状态，Hooks 只读 |
 | CLI 版本与路径 | 已实现 | 自动定位、版本探测、Server User-Agent、重连次数、最后连接时间 |
 | CLI 自动更新 | 未实现 | 不在应用中修改原 CLI 安装；可在 CLI 官方流程更新后重连 |
 | 日志与诊断 | 已实现 | 最近 1000 条进程/RPC 日志、`server/diagnostics`、打开 `CODEX_HOME` |
 | Review 启动 | 未实现 | 可显示官方 Review 进入/退出条目；`review/start` 选择目标 UI 尚未接入 |
-| Hooks / Apps / Workspace 管理 | 未实现 | 当前协议已暴露更多接口，列入下一阶段 |
+| Hooks 写管理 / Apps / Workspace 管理 | 未实现 | Hooks 已只读盘点；直接编辑高风险 Hook 及完整 Apps/Workspace 管理列入下一阶段 |
 
 ### 7. 工作台效率、布局与分享
 
@@ -326,15 +327,15 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 检查 | 结果 |
 | --- | --- |
 | `npm run typecheck` | 通过，0 个 TypeScript 错误 |
-| `npm run build` | 通过；Vite 主包约 1.69 MB（gzip 约 538 KB），仅提示 chunk 大小 |
+| `npm run build` | 通过；Vite 主包约 1.72 MB（gzip 约 545 KB），仅提示 chunk 大小 |
 | `npm test` | 11 个测试文件、40 项通过；新增更新状态文案、Release 说明归一化、GitHub 更新错误映射与更新服务状态机测试，并保留 citation、主题色、背景色、Diff 与线程 reducer 覆盖 |
 | `npm run test:integration` | 通过；真实 `codex.exe 0.179.0`：initialize、model/list、account/read、config/read、permissionProfile/list、project/list、thread/list、skills/list、experimentalFeature/list、server/diagnostics、thread/start 及重命名/归档/恢复/删除均成功 |
-| `npm run test:service` | 6 项通过；真实 `CodexService`：握手、bootstrap、项目更新/删除、会话启动/设置/读取/归档/恢复/删除、同一线程重复/并发 resume、重连后恢复、跨客户端写锁中文提示、归档会话发送错误识别与恢复后继续、设置盘点、诊断 |
-| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增超长审批命令行、自定义竖向滚动条真实拖拽及滚到底部显示全部按钮断言；保留更新、归档恢复、citation、背景图、分栏、通知等覆盖；22 张截图 |
+| `npm run test:service` | 7 项通过；真实 `CodexService`：原有会话/写锁/归档流程、Hooks 与 Plugin 目录读取、隔离 `CODEX_HOME` 下的 MCP 配置写入、读取、删除与重载 |
+| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增 MCP 工具测试、Skills 启停、Plugin 搜索安装、实验功能切换、Hooks 展示和最终输出滚动稳定性回归；保留审批滚动条、更新、归档、citation 等覆盖；26 张截图 |
 | `npm run verify:update` | 通过；确认 `latest.yml`、`app-update.yml`、安装器资产名、blockmap、Release 说明、ASAR 版本与 SHA-512 全部一致 |
-| Windows 目录打包 | 通过；`release\win-unpacked`，`app.asar` 约 9.8 MB，仅含 13 个打包路径/资源 |
+| Windows 目录打包 | 通过；`release\win-unpacked`，`app.asar` 约 10.0 MB，仅含 13 个打包路径/资源 |
 | Windows NSIS 安装包 | 通过；生成约 123 MB 安装器及 blockmap |
-| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.4.3-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
+| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.5.0-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
 
 测试隔离原则：真实 App Server 测试使用临时/工作区内独立 `CODEX_HOME`，没有复制用户 `auth.json`，没有改动原始 `.codex/config.toml`、安装或会话数据库；临时目录在测试后清理。
 
@@ -441,6 +442,15 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 - **滚到底部显示按钮**：拖动滑块到最下方后，“允许一次”“本会话允许”“拒绝”“取消任务”等操作完整出现在审批区底部；短命令不显示滚动条。
 - **验证**：UI 冒烟测试实际拖动自定义滑块，断言初始按钮在视口下方、`aria-valuenow` 到 100、滑块位于轨道底部且全部按钮进入可见区域。
 
+### 0.5.0 更新：Codex 能力中心与输出滚动稳定性
+
+- **MCP 管理**：新增官方配置读取、MCP 新增/编辑/删除、完整状态刷新、重新加载、OAuth 登录、工具测试和 Resource 读取；编辑已有配置时只显示环境变量/Header 键名，敏感值不回显。
+- **Skills 管理**：调用 `skills/config/write` 与 `skills/extraRoots/set`，支持启用/停用、强制重扫和额外扫描目录管理。
+- **Plugins 与 Marketplaces**：调用官方 `plugin/search/read/install/uninstall/reconcile` 与 `marketplace/add/upgrade/remove`，支持搜索安装、卸载、状态修复和市场管理。
+- **实验功能与 Hooks**：调用 `experimentalFeature/enablement/set` 切换进程级实验开关；调用 `hooks/list` 只读展示事件、处理器、命令、来源与信任状态；配置页补充 Permission Profiles 说明。
+- **滚动跳动修复**：流式输出时每帧最多执行一次瞬时粘底，移除反复启动的 `scroll-behavior: smooth`；使用 `ResizeObserver` 跟踪最终 Markdown/代码高亮高度变化，并关闭浏览器自动滚动锚点。
+- **验证**：真实 0.179.0 集成测试在隔离 `CODEX_HOME` 中完成 MCP 配置写入/删除；UI 测试验证能力中心多步操作以及最终输出时滚动距离始终保持在底部。
+
 其他已知事项：
 
 - 安装包未签名，正式分发应配置 EV/OV 证书与时间戳。
@@ -459,6 +469,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 8. **审批提醒多层但单一事实源**：所有徽标、横幅和标题都由 App Server 的待处理 `serverRequest` 派生；系统通知与任务栏闪烁由主进程对同一请求 ID 维护，响应或 `serverRequest/resolved` 时统一清理，避免界面显示与实际审批状态脱节。
 9. **完成提醒按会话聚合、查看即已读**：完成事件按 `threadId` 合并，重复完成只保留最新一条；完成列表是当前应用会话内的未读工作队列，不写入 Codex 历史。系统通知仅由主进程在窗口非活动时显示，且分别受审批/完成偏好控制。
 10. **更新不打断任务**：`electron-updater` 不自动下载；安装前必须处理活动回合和待审批请求，等待 `codexService.stop()` 完成后再交给 NSIS。更新源是公开 GitHub Releases，发布凭据只存在于 GitHub Actions。
+11. **能力管理走官方内核**：MCP、Skills、Plugins、实验功能都通过生成的官方 RPC 修改，不直接拼接第二套配置数据库；写入后重新读取官方状态，敏感值只在主进程配置对象内保留。
 
 ## 下一阶段任务
 
@@ -471,7 +482,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 5. 支持回合队列管理、交互式终端输入、非图片附件引用增强，以及大文件/超长历史的虚拟化渲染。
 6. 为前端做路由/组件拆包和性能优化；配置签名证书并建立 GitHub Actions/本地发布流水线。
 7. 每次官方 Codex CLI 更新后运行 `npm run protocol:generate`、`npm run test:integration`、`npm run test:service`，再更新适配层与功能映射表。
-8. 创建公开 GitHub 仓库、推送 `v0.4.2` 标签完成首次引导版发布；随后发布 `v0.4.3` 验证从已安装 `0.4.2` 的一键更新。
+8. 继续完善 Profiles 的官方支持的编辑/选择能力、Apps/Workspace 管理，以及真实 MCP OAuth 与第三方 Plugin 市场的端到端验证。
 
 ## 更多截图
 
@@ -514,3 +525,11 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 超长审批命令：滚动条在顶部 | 拖到最下方显示审批按钮 |
 | --- | --- |
 | ![超长命令滚动条顶部](docs/screenshots/21-approval-long-command-scroll-top.png) | ![超长命令滚动条底部](docs/screenshots/22-approval-long-command-scroll-bottom.png) |
+
+| MCP 能力管理与工具测试 | Skills 启停与目录管理 |
+| --- | --- |
+| ![MCP 能力中心](docs/screenshots/23-mcp-capability-light.png) | ![Skills 能力中心](docs/screenshots/24-skills-capability-light.png) |
+
+| Plugins 搜索安装与 Marketplaces | 实验功能与 Hooks |
+| --- | --- |
+| ![Plugins 能力中心](docs/screenshots/25-plugins-capability-light.png) | ![实验功能与 Hooks](docs/screenshots/26-features-hooks-light.png) |

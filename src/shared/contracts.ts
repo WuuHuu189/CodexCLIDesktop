@@ -323,6 +323,12 @@ export interface SkillGroup {
   errors: Array<{ path: string; message: string }>;
 }
 
+export interface SkillEnablementInput {
+  name?: string | null;
+  path?: string | null;
+  enabled: boolean;
+}
+
 export interface McpServerRecord {
   name: string;
   runtimeStatus: string | null;
@@ -334,6 +340,55 @@ export interface McpServerRecord {
   resourceTemplates: unknown[];
   authStatus: string;
   toolsError: string | null;
+}
+
+export interface McpServerConfigRecord {
+  name: string;
+  transport: "stdio" | "http" | "unknown";
+  command: string | null;
+  args: string[];
+  cwd: string | null;
+  url: string | null;
+  envKeys: string[];
+  httpHeaderKeys: string[];
+  bearerTokenEnvVar: string | null;
+  startupTimeoutSec: number | null;
+  toolTimeoutSec: number | null;
+  enabled: boolean;
+  required: boolean;
+}
+
+export interface McpServerConfigInput {
+  name: string;
+  transport: "stdio" | "http";
+  command?: string | null;
+  args?: string[];
+  cwd?: string | null;
+  url?: string | null;
+  envPatch?: Record<string, string | null>;
+  httpHeadersPatch?: Record<string, string | null>;
+  bearerTokenEnvVar?: string | null;
+  startupTimeoutSec?: number | null;
+  toolTimeoutSec?: number | null;
+  enabled?: boolean;
+  required?: boolean;
+}
+
+export interface McpOauthLoginResult {
+  authorizationUrl: string;
+}
+
+export interface McpToolCallInput {
+  threadId: string;
+  server: string;
+  tool: string;
+  arguments?: JsonValue;
+}
+
+export interface McpResourceReadInput {
+  server: string;
+  uri: string;
+  threadId?: string | null;
 }
 
 export interface PluginRecord {
@@ -349,6 +404,66 @@ export interface PluginRecord {
   availability: unknown;
 }
 
+export interface PluginSearchRecord extends PluginRecord {
+  marketplacePath: string | null;
+}
+
+export interface PluginSearchResultPage {
+  data: PluginSearchRecord[];
+  nextCursor: string | null;
+}
+
+export interface PluginDetailRecord {
+  summary: PluginRecord;
+  marketplacePath: string | null;
+  description: string | null;
+  skills: string[];
+  mcpServers: string[];
+  apps: string[];
+  hooks: string[];
+  scheduledTasks: number | null;
+}
+
+export interface PluginInstallInput {
+  pluginName: string;
+  marketplacePath?: string | null;
+  remoteMarketplaceName?: string | null;
+}
+
+export interface PluginInstallResult {
+  appsNeedingAuth: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    installUrl: string | null;
+  }>;
+  authPolicy: string | null;
+}
+
+export interface MarketplaceRecord {
+  name: string;
+  path: string | null;
+  pluginCount: number;
+}
+
+export interface MarketplaceAddInput {
+  source: string;
+  refName?: string | null;
+  sparsePaths?: string[] | null;
+}
+
+export interface MarketplaceAddResult {
+  marketplaceName: string;
+  alreadyAdded: boolean;
+  installedRoot: string;
+}
+
+export interface PluginCatalogSnapshot {
+  plugins: PluginRecord[];
+  marketplaces: MarketplaceRecord[];
+  errors: Array<{ marketplace: string; message: string }>;
+}
+
 export interface FeatureRecord {
   name: string;
   stage: string;
@@ -356,6 +471,29 @@ export interface FeatureRecord {
   description: string | null;
   enabled: boolean;
   defaultEnabled: boolean;
+}
+
+export interface HookRecord {
+  key: string;
+  eventName: string;
+  handlerType: string;
+  command: string | null;
+  server: string | null;
+  tool: string | null;
+  enabled: boolean;
+  trustStatus: string;
+  source: string;
+  sourcePath: string;
+  pluginId: string | null;
+  isManaged: boolean;
+  timeoutSec: number;
+}
+
+export interface HookGroup {
+  cwd: string;
+  hooks: HookRecord[];
+  errors: Array<{ path: string; message: string }>;
+  warnings: string[];
 }
 
 export interface SettingsSnapshot {
@@ -366,6 +504,7 @@ export interface SettingsSnapshot {
   mcpServers: McpServerRecord[];
   plugins: PluginRecord[];
   features: FeatureRecord[];
+  hooks: HookGroup[];
   warnings: string[];
 }
 
@@ -501,6 +640,35 @@ export interface CodexDesktopApi {
   getConfig(cwd?: string | null): Promise<ConfigSnapshot>;
   writeConfig(input: ConfigWriteInput): Promise<Record<string, unknown>>;
   getSettingsSnapshot(cwd?: string | null): Promise<SettingsSnapshot>;
+  listMcpConfigs(): Promise<McpServerConfigRecord[]>;
+  saveMcpServer(input: McpServerConfigInput): Promise<void>;
+  deleteMcpServer(name: string): Promise<void>;
+  reloadMcpServers(): Promise<void>;
+  startMcpOauthLogin(name: string): Promise<McpOauthLoginResult>;
+  getMcpServerDetail(name: string): Promise<McpServerRecord>;
+  callMcpTool(input: McpToolCallInput): Promise<JsonValue>;
+  readMcpResource(input: McpResourceReadInput): Promise<JsonValue>;
+  reloadSkills(cwd?: string | null): Promise<void>;
+  setSkillEnabled(input: SkillEnablementInput): Promise<void>;
+  setSkillExtraRoots(roots: string[]): Promise<void>;
+  getPluginCatalog(cwd?: string | null, forceRefetch?: boolean): Promise<PluginCatalogSnapshot>;
+  searchPlugins(input: {
+    searchTerm: string;
+    cwd?: string | null;
+    limit?: number;
+  }): Promise<PluginSearchResultPage>;
+  readPlugin(input: {
+    pluginName: string;
+    marketplacePath?: string | null;
+    remoteMarketplaceName?: string | null;
+  }): Promise<PluginDetailRecord>;
+  installPlugin(input: PluginInstallInput): Promise<PluginInstallResult>;
+  uninstallPlugin(pluginId: string): Promise<void>;
+  reconcilePlugins(reason?: string | null): Promise<void>;
+  addMarketplace(input: MarketplaceAddInput): Promise<MarketplaceAddResult>;
+  removeMarketplace(name: string): Promise<void>;
+  upgradeMarketplace(name?: string | null): Promise<void>;
+  setExperimentalFeatures(enablement: Record<string, boolean>): Promise<void>;
   getDiagnostics(): Promise<DiagnosticsSnapshot>;
   respondServerRequest(requestId: string | number, response: JsonValue): Promise<void>;
   pickFolder(): Promise<string | null>;
@@ -560,6 +728,27 @@ export const IPC_CHANNELS = {
   getConfig: "codex:getConfig",
   writeConfig: "codex:writeConfig",
   getSettingsSnapshot: "codex:getSettingsSnapshot",
+  listMcpConfigs: "codex:listMcpConfigs",
+  saveMcpServer: "codex:saveMcpServer",
+  deleteMcpServer: "codex:deleteMcpServer",
+  reloadMcpServers: "codex:reloadMcpServers",
+  startMcpOauthLogin: "codex:startMcpOauthLogin",
+  getMcpServerDetail: "codex:getMcpServerDetail",
+  callMcpTool: "codex:callMcpTool",
+  readMcpResource: "codex:readMcpResource",
+  reloadSkills: "codex:reloadSkills",
+  setSkillEnabled: "codex:setSkillEnabled",
+  setSkillExtraRoots: "codex:setSkillExtraRoots",
+  getPluginCatalog: "codex:getPluginCatalog",
+  searchPlugins: "codex:searchPlugins",
+  readPlugin: "codex:readPlugin",
+  installPlugin: "codex:installPlugin",
+  uninstallPlugin: "codex:uninstallPlugin",
+  reconcilePlugins: "codex:reconcilePlugins",
+  addMarketplace: "codex:addMarketplace",
+  removeMarketplace: "codex:removeMarketplace",
+  upgradeMarketplace: "codex:upgradeMarketplace",
+  setExperimentalFeatures: "codex:setExperimentalFeatures",
   getDiagnostics: "codex:getDiagnostics",
   respondServerRequest: "codex:respondServerRequest",
   pickFolder: "desktop:pickFolder",

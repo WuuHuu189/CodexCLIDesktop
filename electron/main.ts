@@ -12,9 +12,15 @@ import {
 import type {
   CompletionNotificationPayload,
   ConfigWriteInput,
+  MarketplaceAddInput,
+  McpResourceReadInput,
+  McpServerConfigInput,
+  McpToolCallInput,
   NotificationPreferences,
+  PluginInstallInput,
   ProjectImportInput,
   ServerRequestEnvelope,
+  SkillEnablementInput,
   ThreadListQuery,
   ThreadStartInput,
   TurnStartInput,
@@ -310,6 +316,94 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, (_event, cwd?: string | null) =>
     codexService.getSettingsSnapshot(cwd),
+  );
+  ipcMain.handle(IPC_CHANNELS.listMcpConfigs, () =>
+    codexService.listMcpConfigs(),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.saveMcpServer,
+    (_event, input: McpServerConfigInput) => codexService.saveMcpServer(input),
+  );
+  ipcMain.handle(IPC_CHANNELS.deleteMcpServer, (_event, name: string) =>
+    codexService.deleteMcpServer(name),
+  );
+  ipcMain.handle(IPC_CHANNELS.reloadMcpServers, () =>
+    codexService.reloadMcpServers(),
+  );
+  ipcMain.handle(IPC_CHANNELS.startMcpOauthLogin, (_event, name: string) =>
+    codexService.startMcpOauthLogin(name),
+  );
+  ipcMain.handle(IPC_CHANNELS.getMcpServerDetail, (_event, name: string) =>
+    codexService.getMcpServerDetail(name),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.callMcpTool,
+    (_event, input: McpToolCallInput) => codexService.callMcpTool(input),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.readMcpResource,
+    (_event, input: McpResourceReadInput) =>
+      codexService.readMcpResource(input),
+  );
+  ipcMain.handle(IPC_CHANNELS.reloadSkills, (_event, cwd?: string | null) =>
+    codexService.reloadSkills(cwd),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.setSkillEnabled,
+    (_event, input: SkillEnablementInput) => codexService.setSkillEnabled(input),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.setSkillExtraRoots,
+    (_event, roots: string[]) => codexService.setSkillExtraRoots(roots),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.getPluginCatalog,
+    (_event, cwd?: string | null, forceRefetch?: boolean) =>
+      codexService.getPluginCatalog(cwd, forceRefetch),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.searchPlugins,
+    (
+      _event,
+      input: { searchTerm: string; cwd?: string | null; limit?: number },
+    ) => codexService.searchPlugins(input),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.readPlugin,
+    (
+      _event,
+      input: {
+        pluginName: string;
+        marketplacePath?: string | null;
+        remoteMarketplaceName?: string | null;
+      },
+    ) => codexService.readPlugin(input),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.installPlugin,
+    (_event, input: PluginInstallInput) => codexService.installPlugin(input),
+  );
+  ipcMain.handle(IPC_CHANNELS.uninstallPlugin, (_event, pluginId: string) =>
+    codexService.uninstallPlugin(pluginId),
+  );
+  ipcMain.handle(IPC_CHANNELS.reconcilePlugins, (_event, reason?: string | null) =>
+    codexService.reconcilePlugins(reason),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.addMarketplace,
+    (_event, input: MarketplaceAddInput) =>
+      codexService.addMarketplace(input),
+  );
+  ipcMain.handle(IPC_CHANNELS.removeMarketplace, (_event, name: string) =>
+    codexService.removeMarketplace(name),
+  );
+  ipcMain.handle(IPC_CHANNELS.upgradeMarketplace, (_event, name?: string | null) =>
+    codexService.upgradeMarketplace(name),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.setExperimentalFeatures,
+    (_event, enablement: Record<string, boolean>) =>
+      codexService.setExperimentalFeatures(enablement),
   );
   ipcMain.handle(IPC_CHANNELS.getDiagnostics, () => codexService.getDiagnostics());
   ipcMain.handle(

@@ -59,6 +59,12 @@ import {
   updateBannerTitle,
   updatePhaseLabel,
 } from "../lib/updatePresentation";
+import {
+  FeaturesHooksPanel,
+  McpCapabilityPanel,
+  PluginsCapabilityPanel,
+  SkillsCapabilityPanel,
+} from "./CapabilityPanels";
 
 type SettingsTab =
   | "overview"
@@ -81,7 +87,7 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
   { id: "mcp", label: "MCP Servers", icon: <ServerCog size={15} /> },
   { id: "skills", label: "Skills", icon: <Sparkles size={15} /> },
   { id: "plugins", label: "Plugins", icon: <Puzzle size={15} /> },
-  { id: "features", label: "功能开关", icon: <Blocks size={15} /> },
+  { id: "features", label: "实验与 Hooks", icon: <Blocks size={15} /> },
   { id: "diagnostics", label: "诊断与日志", icon: <Logs size={15} /> },
 ];
 
@@ -260,6 +266,7 @@ export function SettingsCenter({
   runtime,
   models,
   workspacePath,
+  activeThreadId,
   theme,
   accentColor,
   appBackgroundUrl,
@@ -286,6 +293,7 @@ export function SettingsCenter({
   runtime: RuntimeStatus;
   models: ModelOption[];
   workspacePath: string | null;
+  activeThreadId: string | null;
   theme: ThemeMode;
   accentColor: string;
   appBackgroundUrl: string | null;
@@ -374,6 +382,25 @@ export function SettingsCenter({
 
   useEffect(() => {
     return window.codexDesktop.onNotification((event) => {
+      if (event.method === "mcpServer/oauthLogin/completed") {
+        const success = Boolean(event.params.success);
+        setSaveState({
+          tone: success ? "success" : "error",
+          message: success
+            ? "MCP OAuth 登录完成，正在刷新连接状态。"
+            : `MCP OAuth 登录失败：${
+                typeof event.params.error === "string"
+                  ? event.params.error
+                  : "未知错误"
+              }`,
+        });
+        void loadSettings();
+        return;
+      }
+      if (event.method === "skills/changed") {
+        void loadSettings();
+        return;
+      }
       if (event.method !== "account/login/completed") {
         return;
       }
@@ -1421,166 +1448,62 @@ export function SettingsCenter({
                     </details>
                   ))}
                 </section>
+                <section className="settings-card">
+                  <div className="settings-card__heading">
+                    <ShieldCheck size={17} />
+                    <div>
+                      <h3>Permission Profiles（{snapshot.permissionProfiles.length}）</h3>
+                      <p>
+                        权限 Profile 由官方配置和托管策略解析；当前协议提供列表与状态，不使用私有配置替代官方权限模型。
+                      </p>
+                    </div>
+                  </div>
+                  <div className="capability-root-list">
+                    {snapshot.permissionProfiles.map((profile) => (
+                      <div className="capability-root-row" key={profile.id}>
+                        <div>
+                          <strong>{profile.id}</strong>
+                          <span>{profile.description || "官方未提供说明"}</span>
+                        </div>
+                        <span className={`settings-chip ${profile.allowed ? "" : "is-disabled"}`}>
+                          {profile.allowed ? "允许使用" : "不可用"}
+                        </span>
+                      </div>
+                    ))}
+                    {snapshot.permissionProfiles.length === 0 && (
+                      <div className="settings-empty">没有返回 Permission Profiles。</div>
+                    )}
+                  </div>
+                </section>
               </>
             )}
 
             {tab === "mcp" && snapshot && (
-              <>
-                <section className="settings-hero">
-                  <div className="settings-hero__icon"><ServerCog size={23} /></div>
-                  <div>
-                    <h3>MCP Servers（{snapshot.mcpServers.length}）</h3>
-                    <p>运行状态、工具列表与认证状态来自官方 mcpServerStatus/list。</p>
-                  </div>
-                </section>
-                <div className="settings-list">
-                  {snapshot.mcpServers.map((server) => (
-                    <details className="settings-list-item" key={server.name}>
-                      <summary>
-                        <div className="settings-list-item__main">
-                          <span className={`status-dot status-dot--${server.runtimeStatus || "unknown"}`} />
-                          <div>
-                            <strong>{server.name}</strong>
-                            <span>{server.httpOrigin || "stdio / 本地进程"}</span>
-                          </div>
-                        </div>
-                        <div className="settings-list-item__meta">
-                          <span>{Object.keys(server.tools).length} tools</span>
-                          <span>{server.runtimeStatus || "未知状态"}</span>
-                          <ChevronDown size={15} />
-                        </div>
-                      </summary>
-                      <div className="settings-list-item__body">
-                        <dl className="context-list">
-                          <div><dt>认证</dt><dd>{server.authStatus}</dd></div>
-                          <div><dt>Plugin</dt><dd>{server.pluginId || "无"}</dd></div>
-                          <div><dt>Resources</dt><dd>{server.resources.length}</dd></div>
-                        </dl>
-                        {server.toolsError && <div className="inline-error">{server.toolsError}</div>}
-                        <pre>{prettyJson(server.tools)}</pre>
-                      </div>
-                    </details>
-                  ))}
-                  {snapshot.mcpServers.length === 0 && (
-                    <div className="settings-empty">官方配置中当前没有 MCP Server。</div>
-                  )}
-                </div>
-              </>
+              <McpCapabilityPanel
+                snapshot={snapshot}
+                activeThreadId={activeThreadId}
+                onRefresh={loadSettings}
+              />
             )}
 
             {tab === "skills" && snapshot && (
-              <>
-                <section className="settings-hero">
-                  <div className="settings-hero__icon"><Sparkles size={23} /></div>
-                  <div>
-                    <h3>Skills</h3>
-                    <p>直接扫描官方 Skills 目录与当前工作区，不复制或修改 SKILL.md。</p>
-                  </div>
-                </section>
-                {snapshot.skills.map((group) => (
-                  <section className="settings-card" key={group.cwd || "default"}>
-                    <div className="settings-card__heading">
-                      <FolderOpen size={17} />
-                      <div>
-                        <h3 className="mono">{shortPath(group.cwd || "默认扫描目录", 64)}</h3>
-                        <p>{group.skills.length} 个 Skills</p>
-                      </div>
-                    </div>
-                    {group.errors.map((error, index) => (
-                      <div className="inline-error" key={index}>{error.path}：{error.message}</div>
-                    ))}
-                    <div className="settings-grid">
-                      {group.skills.map((skill) => (
-                        <div className="skill-card" key={`${skill.path}-${skill.name}`}>
-                          <div className="skill-card__top">
-                            <span className="skill-card__icon"><Sparkles size={15} /></span>
-                            <strong>{skill.name}</strong>
-                            <span className={`settings-chip ${skill.enabled ? "" : "is-disabled"}`}>
-                              {skill.scope}
-                            </span>
-                          </div>
-                          <p>{skill.shortDescription || skill.description}</p>
-                          <code title={skill.path}>{shortPath(skill.path, 50)}</code>
-                        </div>
-                      ))}
-                    </div>
-                    {group.skills.length === 0 && (
-                      <div className="settings-empty">该目录下没有可用 Skills。</div>
-                    )}
-                  </section>
-                ))}
-                {snapshot.skills.length === 0 && (
-                  <div className="settings-empty">没有返回 Skills 数据。</div>
-                )}
-              </>
+              <SkillsCapabilityPanel
+                snapshot={snapshot}
+                workspacePath={workspacePath}
+                onRefresh={loadSettings}
+              />
             )}
 
             {tab === "plugins" && snapshot && (
-              <>
-                <section className="settings-hero">
-                  <div className="settings-hero__icon"><Puzzle size={23} /></div>
-                  <div>
-                    <h3>Plugins（{snapshot.plugins.length}）</h3>
-                    <p>来自官方 plugin/list；安装状态、版本与市场来源均为真实数据。</p>
-                  </div>
-                </section>
-                <div className="settings-grid">
-                  {snapshot.plugins.map((plugin) => (
-                    <div className="plugin-card" key={`${plugin.marketplace}-${plugin.id}`}>
-                      <div className="plugin-card__top">
-                        <span className="plugin-card__icon"><Package size={16} /></span>
-                        <div>
-                          <strong>{plugin.name}</strong>
-                          <span>{plugin.marketplace}</span>
-                        </div>
-                        <span className={`settings-chip ${plugin.installed && plugin.enabled ? "" : "is-disabled"}`}>
-                          {plugin.installed ? (plugin.enabled ? "enabled" : "disabled") : "not installed"}
-                        </span>
-                      </div>
-                      <p>{plugin.description || "官方市场未提供描述。"}</p>
-                      <div className="plugin-card__meta">
-                        <span>{plugin.version || plugin.localVersion || "version —"}</span>
-                        {plugin.keywords.slice(0, 4).map((keyword) => (
-                          <span key={keyword}>#{keyword}</span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {snapshot.plugins.length === 0 && (
-                  <div className="settings-empty">没有返回 Plugins 数据。Plugin 市场可能未启用。</div>
-                )}
-              </>
+              <PluginsCapabilityPanel
+                snapshot={snapshot}
+                workspacePath={workspacePath}
+                onRefresh={loadSettings}
+              />
             )}
 
             {tab === "features" && snapshot && (
-              <>
-                <section className="settings-hero">
-                  <div className="settings-hero__icon"><Blocks size={23} /></div>
-                  <div>
-                    <h3>实验功能（{snapshot.features.length}）</h3>
-                    <p>只读展示官方 experimentalFeature/list；实际开关可在 config.toml 中配置。</p>
-                  </div>
-                </section>
-                <div className="settings-list">
-                  {snapshot.features.map((feature) => (
-                    <div className="feature-row" key={feature.name}>
-                      <span className={`status-dot ${feature.enabled ? "status-dot--connected" : ""}`} />
-                      <div>
-                        <strong>{feature.displayName || feature.name}</strong>
-                        <span>{feature.description || feature.name}</span>
-                      </div>
-                      <span className="settings-chip">{feature.stage}</span>
-                      <span className={`settings-chip ${feature.enabled ? "" : "is-disabled"}`}>
-                        {feature.enabled ? "已启用" : "未启用"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                {snapshot.features.length === 0 && (
-                  <div className="settings-empty">没有返回实验功能列表。</div>
-                )}
-              </>
+              <FeaturesHooksPanel snapshot={snapshot} onRefresh={loadSettings} />
             )}
 
             {tab === "diagnostics" && (

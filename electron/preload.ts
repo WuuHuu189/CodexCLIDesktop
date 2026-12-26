@@ -50,6 +50,43 @@ const api: CodexDesktopApi = {
   writeConfig: (input) => ipcRenderer.invoke(IPC_CHANNELS.writeConfig, input),
   getSettingsSnapshot: (cwd) =>
     ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot, cwd),
+  listMcpConfigs: () => ipcRenderer.invoke(IPC_CHANNELS.listMcpConfigs),
+  saveMcpServer: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.saveMcpServer, input),
+  deleteMcpServer: (name) =>
+    ipcRenderer.invoke(IPC_CHANNELS.deleteMcpServer, name),
+  reloadMcpServers: () => ipcRenderer.invoke(IPC_CHANNELS.reloadMcpServers),
+  startMcpOauthLogin: (name) =>
+    ipcRenderer.invoke(IPC_CHANNELS.startMcpOauthLogin, name),
+  getMcpServerDetail: (name) =>
+    ipcRenderer.invoke(IPC_CHANNELS.getMcpServerDetail, name),
+  callMcpTool: (input) => ipcRenderer.invoke(IPC_CHANNELS.callMcpTool, input),
+  readMcpResource: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.readMcpResource, input),
+  reloadSkills: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.reloadSkills, cwd),
+  setSkillEnabled: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.setSkillEnabled, input),
+  setSkillExtraRoots: (roots) =>
+    ipcRenderer.invoke(IPC_CHANNELS.setSkillExtraRoots, roots),
+  getPluginCatalog: (cwd, forceRefetch) =>
+    ipcRenderer.invoke(IPC_CHANNELS.getPluginCatalog, cwd, forceRefetch),
+  searchPlugins: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.searchPlugins, input),
+  readPlugin: (input) => ipcRenderer.invoke(IPC_CHANNELS.readPlugin, input),
+  installPlugin: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.installPlugin, input),
+  uninstallPlugin: (pluginId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.uninstallPlugin, pluginId),
+  reconcilePlugins: (reason) =>
+    ipcRenderer.invoke(IPC_CHANNELS.reconcilePlugins, reason),
+  addMarketplace: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.addMarketplace, input),
+  removeMarketplace: (name) =>
+    ipcRenderer.invoke(IPC_CHANNELS.removeMarketplace, name),
+  upgradeMarketplace: (name) =>
+    ipcRenderer.invoke(IPC_CHANNELS.upgradeMarketplace, name),
+  setExperimentalFeatures: (enablement) =>
+    ipcRenderer.invoke(IPC_CHANNELS.setExperimentalFeatures, enablement),
   getDiagnostics: () => ipcRenderer.invoke(IPC_CHANNELS.getDiagnostics),
   respondServerRequest: (requestId, response) =>
     ipcRenderer.invoke(IPC_CHANNELS.respondServerRequest, requestId, response),

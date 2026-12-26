@@ -41,6 +41,7 @@ async function installMockBridge(page) {
       unarchived: [],
       updateStates: [],
       installedUpdates: 0,
+      capabilityActions: [],
     };
     const models = [
       {
@@ -183,7 +184,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> CodexCLIDesktop@0.4.3 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.5.0 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
             },
             {
               id: "file-1",
@@ -372,6 +373,30 @@ async function installMockBridge(page) {
         { name: "plugins", stage: "beta", displayName: "Plugins", description: "启用插件市场与插件能力。", enabled: true, defaultEnabled: true },
         { name: "realtime_conversation", stage: "underDevelopment", displayName: "Realtime", description: "实时语音会话。", enabled: false, defaultEnabled: false },
       ],
+      hooks: [
+        {
+          cwd: "D:\\WuuHuu Harness",
+          hooks: [
+            {
+              key: "post-tool-lint",
+              eventName: "postToolUse",
+              handlerType: "command",
+              command: "npm run lint",
+              server: null,
+              tool: null,
+              enabled: true,
+              trustStatus: "trusted",
+              source: "project",
+              sourcePath: "D:\\WuuHuu Harness\\.codex\\hooks.toml",
+              pluginId: null,
+              isManaged: false,
+              timeoutSec: 30,
+            },
+          ],
+          errors: [],
+          warnings: [],
+        },
+      ],
       warnings: [],
     };
     const diagnostics = {
@@ -393,6 +418,56 @@ async function installMockBridge(page) {
     };
 
     const unsubscribe = () => () => {};
+    let mcpConfigState = [
+      {
+        name: "docs",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "docs-mcp"],
+        cwd: "D:\\WuuHuu Harness",
+        url: null,
+        envKeys: ["API_KEY"],
+        httpHeaderKeys: [],
+        bearerTokenEnvVar: null,
+        startupTimeoutSec: 30,
+        toolTimeoutSec: 60,
+        enabled: true,
+        required: true,
+      },
+      {
+        name: "github",
+        transport: "http",
+        command: null,
+        args: [],
+        cwd: null,
+        url: "https://api.githubcopilot.com",
+        envKeys: [],
+        httpHeaderKeys: ["Authorization"],
+        bearerTokenEnvVar: "GITHUB_MCP_TOKEN",
+        startupTimeoutSec: null,
+        toolTimeoutSec: 60,
+        enabled: true,
+        required: false,
+      },
+    ];
+    let pluginCatalogPlugins = structuredClone(settings.plugins);
+    let marketplaceState = [
+      { name: "openai-curated", path: null, pluginCount: 2 },
+      { name: "team-local", path: "D:\\WuuHuu Harness\\plugin-marketplace", pluginCount: 1 },
+    ];
+    const searchResultPlugin = {
+      id: "github-collab",
+      name: "GitHub Collab",
+      version: "0.9.0",
+      localVersion: null,
+      installed: false,
+      enabled: false,
+      description: "在 Codex 中处理 GitHub Issue、PR 与审查。",
+      keywords: ["github", "issues", "pull-request"],
+      marketplace: "openai-curated",
+      marketplacePath: null,
+      availability: "available",
+    };
     let updateState = {
       supported: true,
       phase: "idle",
@@ -483,7 +558,211 @@ async function installMockBridge(page) {
       logout: async () => {},
       getConfig: async () => settings.config,
       writeConfig: async () => ({ status: "ok" }),
-      getSettingsSnapshot: async () => structuredClone(settings),
+      getSettingsSnapshot: async () =>
+        structuredClone({ ...settings, plugins: pluginCatalogPlugins }),
+      listMcpConfigs: async () => structuredClone(mcpConfigState),
+      saveMcpServer: async (input) => {
+        listeners.capabilityActions.push(`mcp-save:${input.name}`);
+        const existing = mcpConfigState.find((item) => item.name === input.name);
+        const next = {
+          name: input.name,
+          transport: input.transport,
+          command: input.command ?? null,
+          args: input.args ?? [],
+          cwd: input.cwd ?? null,
+          url: input.url ?? null,
+          envKeys: [
+            ...new Set([
+              ...(existing?.envKeys ?? []),
+              ...Object.keys(input.envPatch ?? {}).filter(
+                (key) => input.envPatch[key] !== null,
+              ),
+            ]),
+          ],
+          httpHeaderKeys: [
+            ...new Set([
+              ...(existing?.httpHeaderKeys ?? []),
+              ...Object.keys(input.httpHeadersPatch ?? {}).filter(
+                (key) => input.httpHeadersPatch[key] !== null,
+              ),
+            ]),
+          ],
+          bearerTokenEnvVar: input.bearerTokenEnvVar ?? null,
+          startupTimeoutSec: input.startupTimeoutSec ?? null,
+          toolTimeoutSec: input.toolTimeoutSec ?? null,
+          enabled: input.enabled ?? true,
+          required: input.required ?? false,
+        };
+        mcpConfigState = existing
+          ? mcpConfigState.map((item) => (item.name === input.name ? next : item))
+          : [...mcpConfigState, next];
+      },
+      deleteMcpServer: async (name) => {
+        listeners.capabilityActions.push(`mcp-delete:${name}`);
+        mcpConfigState = mcpConfigState.filter((item) => item.name !== name);
+      },
+      reloadMcpServers: async () => {
+        listeners.capabilityActions.push("mcp-reload");
+      },
+      startMcpOauthLogin: async (name) => {
+        listeners.capabilityActions.push(`mcp-oauth:${name}`);
+        return { authorizationUrl: "https://example.com/mcp-oauth" };
+      },
+      getMcpServerDetail: async (name) => {
+        const base = settings.mcpServers.find((item) => item.name === name);
+        return structuredClone({
+          ...(base ?? {
+            name,
+            runtimeStatus: "notLoaded",
+            pluginId: null,
+            httpOrigin: null,
+            serverInfo: null,
+            tools: {},
+            resources: [],
+            resourceTemplates: [],
+            authStatus: "unknown",
+            toolsError: null,
+          }),
+          resources:
+            name === "docs"
+              ? [{ name: "Guide", uri: "docs://guide" }]
+              : base?.resources ?? [],
+        });
+      },
+      callMcpTool: async (input) => {
+        listeners.capabilityActions.push(
+          `mcp-tool:${input.server}:${input.tool}`,
+        );
+        return {
+          ok: true,
+          content: [
+            { type: "text", text: `mock result ${input.server}/${input.tool}` },
+          ],
+        };
+      },
+      readMcpResource: async (input) => {
+        listeners.capabilityActions.push(
+          `mcp-resource:${input.server}:${input.uri}`,
+        );
+        return { contents: [{ uri: input.uri, text: "Mock resource content" }] };
+      },
+      reloadSkills: async () => {
+        listeners.capabilityActions.push("skills-reload");
+      },
+      setSkillEnabled: async (input) => {
+        listeners.capabilityActions.push(
+          `skill-toggle:${input.name || input.path}:${input.enabled}`,
+        );
+        for (const group of settings.skills) {
+          for (const skill of group.skills) {
+            if (skill.path === input.path || skill.name === input.name) {
+              skill.enabled = input.enabled;
+            }
+          }
+        }
+      },
+      setSkillExtraRoots: async (roots) => {
+        listeners.capabilityActions.push(`skill-roots:${roots.join("|")}`);
+      },
+      getPluginCatalog: async () => ({
+        plugins: structuredClone(pluginCatalogPlugins),
+        marketplaces: structuredClone(marketplaceState),
+        errors: [],
+      }),
+      searchPlugins: async (input) => ({
+        data: [
+          structuredClone({
+            ...searchResultPlugin,
+            description: `在 Codex 中搜索并处理 GitHub Issue、PR 与审查（${input.searchTerm}）。`,
+          }),
+        ],
+        nextCursor: null,
+      }),
+      readPlugin: async () => ({
+        summary: structuredClone({
+          ...searchResultPlugin,
+          installed: pluginCatalogPlugins.some(
+            (plugin) => plugin.id === searchResultPlugin.id,
+          ),
+        }),
+        marketplacePath: null,
+        description: searchResultPlugin.description,
+        skills: ["github-review"],
+        mcpServers: ["github"],
+        apps: ["GitHub"],
+        hooks: ["post-review"],
+        scheduledTasks: null,
+      }),
+      installPlugin: async (input) => {
+        listeners.capabilityActions.push(`plugin-install:${input.pluginName}`);
+        if (
+          !pluginCatalogPlugins.some(
+            (plugin) => plugin.id === searchResultPlugin.id,
+          )
+        ) {
+          pluginCatalogPlugins.push(
+            structuredClone({
+              ...searchResultPlugin,
+              installed: true,
+              enabled: true,
+              localVersion: searchResultPlugin.version,
+            }),
+          );
+        }
+        return {
+          appsNeedingAuth: [
+            {
+              id: "github-app",
+              name: "GitHub",
+              description: "GitHub App authorization",
+              installUrl: null,
+            },
+          ],
+          authPolicy: "ON_USE",
+        };
+      },
+      uninstallPlugin: async (pluginId) => {
+        listeners.capabilityActions.push(`plugin-uninstall:${pluginId}`);
+        pluginCatalogPlugins = pluginCatalogPlugins.filter(
+          (plugin) => plugin.id !== pluginId,
+        );
+      },
+      reconcilePlugins: async (reason) => {
+        listeners.capabilityActions.push(`plugin-reconcile:${reason || ""}`);
+      },
+      addMarketplace: async (input) => {
+        listeners.capabilityActions.push(`marketplace-add:${input.source}`);
+        const name = "team-added";
+        if (!marketplaceState.some((item) => item.name === name)) {
+          marketplaceState.push({
+            name,
+            path: input.source,
+            pluginCount: 0,
+          });
+        }
+        return {
+          marketplaceName: name,
+          alreadyAdded: false,
+          installedRoot: input.source,
+        };
+      },
+      removeMarketplace: async (name) => {
+        listeners.capabilityActions.push(`marketplace-remove:${name}`);
+        marketplaceState = marketplaceState.filter((item) => item.name !== name);
+      },
+      upgradeMarketplace: async (name) => {
+        listeners.capabilityActions.push(`marketplace-upgrade:${name || "all"}`);
+      },
+      setExperimentalFeatures: async (enablement) => {
+        listeners.capabilityActions.push(
+          `feature-set:${JSON.stringify(enablement)}`,
+        );
+        for (const feature of settings.features) {
+          if (feature.name in enablement) {
+            feature.enabled = enablement[feature.name];
+          }
+        }
+      },
       getDiagnostics: async () => diagnostics,
       respondServerRequest: async () => {},
       pickFolder: async () => null,
@@ -981,6 +1260,117 @@ async function main() {
     await page.waitForTimeout(350);
     await page.screenshot({ path: path.join(screenshotDir, "05-settings-light.png") });
     const mcpSettingsText = await page.locator(".settings-center").innerText();
+    await page
+      .locator(".capability-mcp-item")
+      .filter({ hasText: "docs" })
+      .locator("summary")
+      .first()
+      .click();
+    await page
+      .locator(".capability-mcp-item")
+      .filter({ hasText: "docs" })
+      .locator(".capability-tool-chip")
+      .filter({ hasText: "search" })
+      .click();
+    await page
+      .locator(".capability-test-box textarea")
+      .fill('{"query":"plugins"}');
+    await page.getByRole("button", { name: "执行测试" }).click();
+    await page.waitForSelector("text=mock result docs/search");
+    const mcpCapabilityState = await page.evaluate(() => ({
+      text: document.querySelector(".settings-center")?.innerText || "",
+      actions: [...window.__mock.listeners.capabilityActions],
+      toolResult:
+        document.querySelector(".capability-test-box .json-output")
+          ?.textContent || "",
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "23-mcp-capability-light.png"),
+    });
+
+    await page.getByRole("button", { name: "Skills", exact: true }).click();
+    await page.waitForSelector("text=openai-docs");
+    await page
+      .locator(".skill-card")
+      .filter({ hasText: "openai-docs" })
+      .getByRole("button", { name: "停用" })
+      .click();
+    await page.waitForFunction(() =>
+      window.__mock.listeners.capabilityActions.includes(
+        "skill-toggle:openai-docs:false",
+      ),
+    );
+    const skillsCapabilityState = await page.evaluate(() => ({
+      text: document.querySelector(".settings-center")?.innerText || "",
+      actions: [...window.__mock.listeners.capabilityActions],
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "24-skills-capability-light.png"),
+    });
+
+    await page.getByRole("button", { name: "Plugins", exact: true }).click();
+    await page.waitForSelector("text=Marketplaces");
+    await page
+      .locator(".capability-search input")
+      .fill("GitHub");
+    await page
+      .locator(".capability-search")
+      .getByRole("button", { name: "搜索" })
+      .click();
+    await page.waitForSelector("text=GitHub Collab");
+    const searchPluginItem = page
+      .locator(".capability-plugin-item")
+      .filter({ hasText: "GitHub Collab" })
+      .first();
+    await searchPluginItem.locator("summary").first().click();
+    await searchPluginItem
+      .getByRole("button", { name: "安装" })
+      .click();
+    await page.waitForFunction(() =>
+      window.__mock.listeners.capabilityActions.includes(
+        "plugin-install:GitHub Collab",
+      ),
+    );
+    await page.waitForSelector("text=1 个关联应用仍需要登录");
+    const pluginsCapabilityState = await page.evaluate(() => ({
+      text: document.querySelector(".settings-center")?.innerText || "",
+      actions: [...window.__mock.listeners.capabilityActions],
+      marketplaces: Array.from(
+        document.querySelectorAll(".capability-root-row strong"),
+      ).map((item) => item.textContent || ""),
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "25-plugins-capability-light.png"),
+    });
+
+    await page
+      .getByRole("button", { name: "实验与 Hooks", exact: true })
+      .click();
+    await page.waitForSelector("text=postToolUse");
+    await page.waitForSelector("text=npm run lint");
+    await page
+      .locator(".feature-row")
+      .filter({ hasText: "Realtime" })
+      .getByRole("button", { name: "开启" })
+      .click();
+    await page.waitForFunction(() =>
+      window.__mock.listeners.capabilityActions.some((action) =>
+        action.includes("realtime_conversation"),
+      ),
+    );
+    const featuresHooksState = await page.evaluate(() => ({
+      text: document.querySelector(".settings-center")?.innerText || "",
+      actions: [...window.__mock.listeners.capabilityActions],
+      featureButton:
+        document.querySelector(".feature-row button")?.textContent?.trim() || "",
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "26-features-hooks-light.png"),
+    });
 
     await page.getByRole("button", { name: "主题与主题色" }).click();
     await page.waitForSelector("text=自定义主题色");
@@ -1275,6 +1665,93 @@ async function main() {
         document.querySelector('button[aria-label="查看已归档会话"]'),
       ),
     }));
+    const outputScrollState = await page.evaluate(async () => {
+      const threadId = "019b-test-thread-file-tree";
+      const viewport = document.querySelector(".conversation-scroll");
+      if (!viewport) {
+        return null;
+      }
+      const samples = [];
+      const delta =
+        "\n\n" +
+        "流式输出结果验证：正在整理最终结论、执行记录和文件引用。".repeat(24);
+      for (let index = 0; index < 10; index += 1) {
+        window.__mock.emitNotification("item/agentMessage/delta", {
+          threadId,
+          turnId: "turn-output-jitter",
+          itemId: "agent-output-jitter",
+          delta,
+        });
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+        samples.push({
+          scrollTop: viewport.scrollTop,
+          distance:
+            viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight,
+        });
+      }
+      const finalText = [
+        "## 最终输出结果",
+        "",
+        "```ts",
+        "export const outputStable = true;",
+        "```",
+        "",
+        ...Array.from(
+          { length: 18 },
+          (_, index) => `- 输出项目 ${index + 1}：最终结果已写入会话。`,
+        ),
+      ].join("\n");
+      window.__mock.emitNotification("item/completed", {
+        threadId,
+        turnId: "turn-output-jitter",
+        item: {
+          id: "agent-output-jitter",
+          type: "agentMessage",
+          text: finalText,
+        },
+      });
+      const completedAt = Math.floor(Date.now() / 1000);
+      window.__mock.emitNotification("turn/completed", {
+        threadId,
+        turn: {
+          id: "turn-output-jitter",
+          status: "completed",
+          items: [],
+          error: null,
+          startedAt: completedAt - 2,
+          completedAt,
+          durationMs: 1200,
+        },
+      });
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const style = getComputedStyle(viewport);
+      const finalDistance =
+        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      return {
+        samples,
+        finalDistance,
+        scrollBehavior: style.scrollBehavior,
+        overflowAnchor: style.overflowAnchor,
+        finalTextVisible: Boolean(
+          document
+            .querySelector(".conversation")
+            ?.textContent?.includes("最终输出结果"),
+        ),
+        monotonic: samples.every(
+          (sample, index) =>
+            index === 0 ||
+            sample.scrollTop >= samples[index - 1].scrollTop - 1,
+        ),
+        maxDistance: Math.max(
+          finalDistance,
+          ...samples.map((sample) => sample.distance),
+        ),
+      };
+    });
     const longApprovalRequestId = await page.evaluate(() => {
       const command = [
         "npm run test -- approval-center",
@@ -1499,7 +1976,25 @@ async function main() {
         firstTurnPills === 0,
       checks.approval.includes("npm run test -- approval-center"),
       checks.inspector.includes("src/workbench/approval.ts"),
-      mcpSettingsText.includes("docs") && mcpSettingsText.includes("github"),
+      mcpSettingsText.includes("docs") &&
+        mcpSettingsText.includes("github") &&
+        mcpCapabilityState.text.includes("添加 MCP Server") &&
+        mcpCapabilityState.actions.includes("mcp-tool:docs:search") &&
+        mcpCapabilityState.toolResult.includes("mock result docs/search") &&
+        skillsCapabilityState.text.includes("添加扫描目录") &&
+        skillsCapabilityState.actions.includes(
+          "skill-toggle:openai-docs:false",
+        ) &&
+        pluginsCapabilityState.actions.includes(
+          "plugin-install:GitHub Collab",
+        ) &&
+        pluginsCapabilityState.marketplaces.includes("openai-curated") &&
+        pluginsCapabilityState.marketplaces.includes("team-local") &&
+        featuresHooksState.text.includes("postToolUse") &&
+        featuresHooksState.text.includes("npm run lint") &&
+        featuresHooksState.actions.some((action) =>
+          action.includes("realtime_conversation"),
+        ),
       checks.settings.includes("预选主题色") &&
         checks.settings.includes("背景图与自动配色") &&
         checks.settings.includes("aurora-night.png"),
@@ -1580,6 +2075,13 @@ async function main() {
         !restoredArchivedState.composerDisabled &&
         !restoredArchivedState.guardVisible &&
         restoredArchivedState.activeListToggle,
+      Boolean(outputScrollState) &&
+        outputScrollState.monotonic &&
+        outputScrollState.maxDistance <= 2 &&
+        outputScrollState.finalDistance <= 2 &&
+        outputScrollState.scrollBehavior === "auto" &&
+        outputScrollState.overflowAnchor === "none" &&
+        outputScrollState.finalTextVisible,
       approvalScrollTopState.scrollHeight >
         approvalScrollTopState.clientHeight + 120 &&
         approvalScrollTopState.scrollbarWidth >= 10 &&
@@ -1676,9 +2178,14 @@ async function main() {
             citationOpenState,
             archivedGuardState,
             restoredArchivedState,
+            outputScrollState,
             approvalScrollTopState,
             approvalScrollWheelState,
             approvalScrollBottomState,
+            mcpCapabilityState,
+            skillsCapabilityState,
+            pluginsCapabilityState,
+            featuresHooksState,
             updateBannerState,
             updateSettingsState,
             updateDownloadingState,
@@ -1720,6 +2227,10 @@ async function main() {
             "20-update-installing-dark.png",
             "21-approval-long-command-scroll-top.png",
             "22-approval-long-command-scroll-bottom.png",
+            "23-mcp-capability-light.png",
+            "24-skills-capability-light.png",
+            "25-plugins-capability-light.png",
+            "26-features-hooks-light.png",
           ],
           viewport: "1520x960",
           note: "Renderer smoke test used the typed in-browser test fixture. Backend protocol tests run separately against the installed official Codex CLI.",
