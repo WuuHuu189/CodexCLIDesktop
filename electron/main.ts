@@ -12,6 +12,7 @@ import {
 import type {
   CompletionNotificationPayload,
   ConfigWriteInput,
+  ConversationExportInput,
   MarketplaceAddInput,
   McpResourceReadInput,
   McpServerConfigInput,
@@ -481,6 +482,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.copyText, (_event, text: string) => {
     clipboard.writeText(text);
   });
+  ipcMain.handle(
+    IPC_CHANNELS.exportConversation,
+    (_event, input: ConversationExportInput) =>
+      desktopService.exportConversation(input),
+  );
   ipcMain.handle(
     IPC_CHANNELS.setNotificationPreferences,
     (_event, preferences: NotificationPreferences) => {

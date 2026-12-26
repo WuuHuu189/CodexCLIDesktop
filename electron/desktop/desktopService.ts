@@ -2,8 +2,10 @@ import { execFile, spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { BrowserWindow, dialog, shell } from "electron";
+import { app, BrowserWindow, dialog, shell } from "electron";
 import type {
+  ConversationExportInput,
+  ConversationExportResult,
   FilePreview,
   FileTreeEntry,
   GitDiff,
@@ -483,6 +485,67 @@ export class DesktopService {
       throw new Error("出于安全考虑，仅允许打开 HTTP(S) 或 mailto 链接。");
     }
     await shell.openExternal(parsed.toString());
+  }
+
+  async exportConversation(
+    input: ConversationExportInput,
+  ): Promise<ConversationExportResult> {
+    const extension =
+      input.format === "markdown" ? "md" : input.format === "html" ? "html" : "pdf";
+    if (!["markdown", "html", "pdf"].includes(input.format)) {
+      throw new Error("不支持的导出格式。");
+    }
+    const safeName =
+      input.suggestedName
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
+        .replace(/[. ]+$/g, "")
+        .trim()
+        .slice(0, 100) || "codex-conversation";
+    const result = await dialog.showSaveDialog({
+      title: "导出 Codex 对话",
+      defaultPath: path.join(app.getPath("documents"), `${safeName}.${extension}`),
+      filters:
+        input.format === "markdown"
+          ? [{ name: "Markdown", extensions: ["md"] }]
+          : input.format === "html"
+            ? [{ name: "HTML", extensions: ["html"] }]
+            : [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (result.canceled || !result.filePath) {
+      return { saved: false, filePath: null };
+    }
+    if (input.format === "markdown") {
+      await fs.writeFile(result.filePath, input.markdown, "utf8");
+    } else if (input.format === "html") {
+      await fs.writeFile(result.filePath, input.html, "utf8");
+    } else {
+      const printWindow = new BrowserWindow({
+        show: false,
+        width: 1200,
+        height: 900,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true,
+        },
+      });
+      try {
+        await printWindow.loadURL(
+          `data:text/html;charset=utf-8,${encodeURIComponent(input.html)}`,
+        );
+        const pdf = await printWindow.webContents.printToPDF({
+          printBackground: true,
+          pageSize: "A4",
+          preferCSSPageSize: true,
+        });
+        await fs.writeFile(result.filePath, pdf);
+      } finally {
+        if (!printWindow.isDestroyed()) {
+          printWindow.destroy();
+        }
+      }
+    }
+    return { saved: true, filePath: result.filePath };
   }
 
   private async resolveAllowedPath(targetPath: string, isFile: boolean): Promise<string> {

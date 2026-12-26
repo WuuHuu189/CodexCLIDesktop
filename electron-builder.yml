@@ -15,7 +15,9 @@ releaseInfo:
   releaseNotesFile: release-notes.md
 files:
   - dist/**/*
+  - "!dist/**/*.map"
   - dist-electron/**/*
+  - "!dist-electron/**/*.map"
   - package.json
 win:
   icon: build/icon.ico

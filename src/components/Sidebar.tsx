@@ -55,6 +55,68 @@ function ThreadStatusDot({ thread }: { thread: ThreadRecord }) {
   return <span className="thread-status-dot" />;
 }
 
+function HighlightedSnippet({
+  text,
+  query,
+}: {
+  text: string;
+  query: string;
+}) {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return <>{text}</>;
+  }
+  const parts: Array<{ text: string; match: boolean }> = [];
+  const lower = text.toLowerCase();
+  let cursor = 0;
+  while (cursor < text.length) {
+    const index = lower.indexOf(normalized, cursor);
+    if (index === -1) {
+      parts.push({ text: text.slice(cursor), match: false });
+      break;
+    }
+    if (index > cursor) {
+      parts.push({ text: text.slice(cursor, index), match: false });
+    }
+    parts.push({
+      text: text.slice(index, index + normalized.length),
+      match: true,
+    });
+    cursor = index + normalized.length;
+  }
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.match ? (
+          <mark key={index}>{part.text}</mark>
+        ) : (
+          <Fragment key={index}>{part.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+function projectNameForThread(
+  thread: ThreadRecord,
+  projects: ProjectRecord[],
+): string {
+  const byId = thread.projectId
+    ? projects.find((project) => project.id === thread.projectId)
+    : null;
+  if (byId) {
+    return byId.name;
+  }
+  const cwd = thread.cwd.toLowerCase();
+  const byRoot = projects.find((project) =>
+    project.roots.some((root) => {
+      const rootPath = root.path.replace(/[\\/]+$/, "").toLowerCase();
+      return cwd === rootPath || cwd.startsWith(`${rootPath}\\`) || cwd.startsWith(`${rootPath}/`);
+    }),
+  );
+  return byRoot?.name ?? basename(thread.cwd);
+}
+
 export function Sidebar({
   projects,
   selectedProjectId,
@@ -239,12 +301,20 @@ export function Sidebar({
   }, [normalizedQuery, pinnedProjectSet, projects]);
 
   const visibleThreads = useMemo(() => {
-    const source: Array<{ thread: ThreadRecord; snippet?: string }> = searchQuery.trim()
+    const source: Array<{
+      thread: ThreadRecord;
+      snippet?: string;
+      projectLabel: string;
+    }> = searchQuery.trim()
       ? searchResults.map((result) => ({
           thread: result.thread,
           snippet: result.snippet,
+          projectLabel: projectNameForThread(result.thread, projects),
         }))
-      : threads.map((thread) => ({ thread }));
+      : threads.map((thread) => ({
+          thread,
+          projectLabel: projectNameForThread(thread, projects),
+        }));
     const order = new Map(source.map((item, index) => [item.thread.id, index]));
     return [...source].sort((left, right) => {
       const rank =
@@ -252,7 +322,7 @@ export function Sidebar({
         Number(pinnedThreadSet.has(left.thread.id));
       return rank || (order.get(left.thread.id) ?? 0) - (order.get(right.thread.id) ?? 0);
     });
-  }, [pinnedThreadSet, searchQuery, searchResults, threads]);
+  }, [pinnedThreadSet, projects, searchQuery, searchResults, threads]);
   const pinnedThreadCount = visibleThreads.filter(({ thread }) =>
     pinnedThreadSet.has(thread.id),
   ).length;
@@ -602,7 +672,7 @@ export function Sidebar({
           <span>
             <GitBranch size={14} />
             {searchQuery.trim()
-              ? "搜索结果"
+              ? `搜索结果（${visibleThreads.length}）`
               : showArchived
                 ? "已归档会话"
                 : selectedProject
@@ -651,19 +721,30 @@ export function Sidebar({
               )}
             </div>
           )}
-          {visibleThreads.map(({ thread, snippet }, index) => {
+          {visibleThreads.map(({ thread, snippet, projectLabel }, index) => {
             const pinned = pinnedThreadSet.has(thread.id);
             const approvalCount = approvalByThread.get(thread.id) ?? 0;
             const completed = completionByThread.has(thread.id);
+            const showProjectGroup =
+              Boolean(searchQuery.trim()) &&
+              (index === 0 ||
+                visibleThreads[index - 1]?.projectLabel !== projectLabel);
             return (
               <Fragment key={thread.id}>
-                {index === pinnedThreadCount &&
+                {!searchQuery.trim() &&
+                  index === pinnedThreadCount &&
                   pinnedThreadCount > 0 &&
                   pinnedThreadCount < visibleThreads.length && (
                     <div className="thread-list__divider">
-                      <span>{searchQuery.trim() ? "其他结果" : "其他对话"}</span>
+                      <span>其他对话</span>
                     </div>
                   )}
+                {showProjectGroup && (
+                  <div className="search-result-group">
+                    <Folder size={12} />
+                    <span>{projectLabel}</span>
+                  </div>
+                )}
                 <button
                   type="button"
                   className={`thread-item ${
@@ -705,9 +786,15 @@ export function Sidebar({
                     )}
                     <ThreadStatusDot thread={thread} />
                   </div>
-                  {snippet && <p className="thread-item__snippet">{snippet}</p>}
+                  {snippet && (
+                    <p className="thread-item__snippet">
+                      <HighlightedSnippet text={snippet} query={searchQuery} />
+                    </p>
+                  )}
                   <div className="thread-item__meta">
-                    <span className="mono">{basename(thread.cwd)}</span>
+                    <span className="mono">
+                      {searchQuery.trim() ? projectLabel : basename(thread.cwd)}
+                    </span>
                     <span>{formatRelativeTime(thread.updatedAt)}</span>
                   </div>
                 </button>

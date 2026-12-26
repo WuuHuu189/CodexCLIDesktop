@@ -17,7 +17,7 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type {
   ThreadItem,
   ThreadRecord,
@@ -25,6 +25,11 @@ import type {
   UserInput,
 } from "../shared/contracts";
 import { formatDuration, formatTimestamp } from "../lib/format";
+import {
+  INITIAL_CONVERSATION_TURNS,
+  conversationTurnWindow,
+  loadMoreConversationTurns,
+} from "../lib/conversationWindow";
 import { DiffView } from "./DiffView";
 import { MarkdownView } from "./MarkdownView";
 
@@ -516,6 +521,14 @@ export function ConversationView({
   thread: ThreadRecord | null;
   optimisticMessage: OptimisticMessage | null;
 }) {
+  const [requestedTurns, setRequestedTurns] = useState(
+    INITIAL_CONVERSATION_TURNS,
+  );
+
+  useEffect(() => {
+    setRequestedTurns(INITIAL_CONVERSATION_TURNS);
+  }, [thread?.id]);
+
   if (!thread) {
     return (
       <div className="conversation-empty">
@@ -543,10 +556,30 @@ export function ConversationView({
   const activeTurnId = [...thread.turns]
     .reverse()
     .find((turn) => turn.status === "inProgress")?.id;
+  const turnWindow = conversationTurnWindow(
+    thread.turns.length,
+    requestedTurns,
+  );
+  const visibleTurns = thread.turns.slice(turnWindow.startIndex);
 
   return (
     <div className="conversation">
-      {thread.turns.map((turn, turnIndex) => (
+      {turnWindow.hiddenCount > 0 && (
+        <button
+          type="button"
+          className="turn-load-earlier"
+          onClick={() =>
+            setRequestedTurns(
+              loadMoreConversationTurns(requestedTurns, thread.turns.length),
+            )
+          }
+        >
+          加载更早的回合（尚有 {turnWindow.hiddenCount} 轮未显示）
+        </button>
+      )}
+      {visibleTurns.map((turn, localIndex) => {
+        const turnIndex = turnWindow.startIndex + localIndex;
+        return (
         <section className="turn" key={turn.id || turnIndex}>
           <TurnPlan turn={turn} />
           {turn.items.map((item, itemIndex) => (
@@ -576,7 +609,8 @@ export function ConversationView({
             </div>
           )}
         </section>
-      ))}
+        );
+      })}
 
       {optimisticMessage && (
         <section className="turn turn--optimistic">

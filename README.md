@@ -2,7 +2,7 @@
 
 一个面向 Windows 的现代 Codex CLI 图形工作台。它不重新实现 Agent、模型调用或工具执行器，而是由 Electron 主进程启动本机官方 `codex app-server`，通过当前版本生成的 JSON-RPC 协议绑定驱动真实会话、回合、工具事件、审批、配置与历史记录。
 
-当前交付版本：`0.5.0`  
+当前交付版本：`0.6.0`  
 已验证内核：`codex-cli 0.179.0`（Windows x64）  
 最近更新：2026-12-26
 
@@ -19,15 +19,15 @@
 已生成的 Windows 安装器：
 
 ```text
-release\Codex-CLI-Desktop-0.5.0-x64-Setup.exe
+release\Codex-CLI-Desktop-0.6.0-x64-Setup.exe
 ```
 
-- 大小：约 123 MB（NSIS，x64）
-- SHA-256：`99A43F5E59D9FE9A7CD65C39205CF9E1268AA875F4DC63F44374BCE2557EFDFE`
+- 大小：约 124 MB（NSIS，x64）
+- SHA-256：`5935CCAA60EED9ABC8C3110CB06D0A28CF6B1AF826280CFF9FDEDEFBAA904566`
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
-- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.5.0-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
-- 分享包大小约 123 MB，SHA-256：`0FFB3B8CDA6148598E8029FF69984273B8A5F184960A445514A7BFD34167AE30`。
+- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.6.0-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
+- 分享包大小约 124 MB，SHA-256：`884B14FCB7F6D1FE2F65DDF3C64557CDF8D48AE3CDA622F1C93F7AD7C4D4C421`。
 
 应用首次启动会自动寻找官方 Codex CLI，并直接使用其原有 `CODEX_HOME`、登录状态、配置、会话与 Skills，不需要重新登录或导入会话。
 
@@ -54,7 +54,7 @@ npm run dist           # 生成 NSIS 安装包
 npm run release:publish # 构建、生成更新文件并发布到 GitHub Releases
 npm run verify:update  # 校验 latest.yml、app-update.yml、安装器与 SHA-512
 npm run share          # 生成可直接转发给朋友的 ZIP 分享包
-npm run test           # 40 项单元测试
+npm run test           # 51 项单元测试
 npm run test:service   # 真实 App Server 的 CodexService 集成测试
 npm run test:integration # 真实 App Server 的原始 JSON-RPC 冒烟测试
 npm run ui:smoke       # 无窗口 Edge 渲染/交互冒烟与截图
@@ -72,9 +72,9 @@ npm run protocol:generate # 从本机官方 CLI 重新生成协议绑定与 Sche
 3. 提交代码并创建与版本一致的标签，例如：
 
    ```powershell
-   git tag v0.5.0
+   git tag v0.6.0
    git push origin main
-   git push origin v0.5.0
+   git push origin v0.6.0
    ```
 
 4. GitHub Actions 会校验标签和说明、运行单元测试/构建/UI 冒烟、生成 NSIS、blockmap、`latest.yml`、校验 SHA-512 与资产名，然后先上传到草稿 Release，最后正式发布。
@@ -120,7 +120,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 
 1. App Server 使用 stdio 上的 JSON Lines；请求与响应采用 `{ id, method, params }` / `{ id, result | error }`，通知为 `{ method, params }`。消息体不需要 `jsonrpc` 字段。
 2. 客户端先发送 `initialize`，声明 `experimentalApi: true`、`requestAttestation: false`、`requiredHumanApproval: true`，再发送 `initialized`。
-3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.5.0)`。
+3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.6.0)`。
 4. 主题/流式事件由 `item/started`、`item/completed`、`item/agentMessage/delta`、`item/commandExecution/outputDelta`、`item/reasoning/*`、`turn/diff/updated`、`turn/completed` 等通知提供。
 5. 审批是服务端发起的请求：主路径为 `item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/permissions/requestApproval`、`item/tool/requestUserInput`、`mcpServer/elicitation/request`；适配层也保留 `execCommandApproval`、`applyPatchApproval` 兼容。
 6. 会话管理使用 `thread/start`、`thread/read`、`thread/list`、`thread/resume`、`thread/fork`、`thread/name/set`、`thread/archive`、`thread/unarchive`、`thread/delete`、`thread/search`、`thread/turns/list`。
@@ -165,6 +165,9 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | `src/state/threadEvents.ts` | 可测试的线程通知 reducer：流式文本、工具输出、文件补丁、计划、错误 |
 | `src/components/*` | 会话、执行卡片、审批中心、Inspector、设置中心、Markdown/Diff 等模块 |
 | `src/components/CapabilityPanels.tsx` | MCP 配置/OAuth/工具测试、Skills 启停与目录、Plugins/Marketplaces、实验功能与 Hooks 面板 |
+| `src/lib/conversationExport.ts` | 单对话 Markdown 生成、HTML 打印文档与安全转义 |
+| `src/lib/promptTemplates.ts` | 内置/自定义提示词模板与本机持久化 |
+| `src/lib/conversationWindow.ts` | 长对话最近回合窗口与分批加载 |
 | `protocol/` | 官方 CLI 生成的协议 TS/JSON Schema 与版本记录 |
 | `scripts/` | 协议生成、Electron 构建、图标、打包、协议/服务/UI 冒烟 |
 | `.github/workflows/release.yml` | 标签触发测试、构建、界面冒烟、GitHub Release 发布 |
@@ -240,6 +243,12 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 错误、重试、完成 | 已实现 | 默认成功的命令、文件变更、MCP/Subagent 不再重复显示“完成/已应用”，仅在运行中、退出异常、失败、拒绝或中断时显示醒目状态；回合尾注只保留时间与耗时 |
 | 实时协议事件检查器 | 已实现 | 右侧“过程”页显示线程相关通知，可展开原始 params |
 | `codex-file-citation` 文件引用 | 已实现 | 将 `:codex-file-citation{...}` 渲染为可点击标签；支持 `path`、`purpose=source/output`、`artifact_kind`、`page_number`、`sheet`、`range`、`mode`，点击后由系统默认程序打开；代码块/占位符不转换；可执行脚本类型不直接运行 |
+| Mermaid 图表 | 已实现 | ` ```mermaid ` 图表动态加载本地渲染器、严格安全模式输出 SVG；可展开查看与复制源码 |
+| LaTeX 公式 | 已实现 | `$...$` 与 `$$...$$` 通过 KaTeX 和本地字体渲染，支持离线显示 |
+| Markdown 图片灯箱 | 已实现 | 点击图片全屏放大，支持背景点击、关闭按钮与 `Esc` |
+| 单对话导出 | 已实现 | 顶栏导出 Markdown、HTML、PDF；HTML/PDF 转义用户内容并使用独立打印样式 |
+| 提示词模板 | 已实现 | 6 个内置模板、自定义模板保存与删除；仅保存在本机 `localStorage` |
+| 长对话窗口渲染 | 已实现 | 默认渲染最近 30 轮，每次按 20 轮加载更早历史，减少长会话 DOM 开销 |
 | 其他 Codex 自定义显示指令 | 未发现 | 扫描官方 0.179 协议、本地会话、归档会话及官方 PDF/文档/表格/演示 Skills 文档，只发现 `codex-file-citation`；未发现第二种 `:codex-*` 显示指令 |
 
 ### 4. 审批与权限
@@ -314,7 +323,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 可拖动侧栏边界 | 已实现 | 220–460 px；拖动时显示主题色反馈，双击恢复默认宽度 |
 | 可拖动 Inspector 边界 | 已实现 | 300–620 px；与侧栏一起按窗口尺寸自动限制，保证对话区至少约 480 px |
 | 布局宽度持久化 | 已实现 | 左右宽度写入本机 `codex-desktop-sidebar-width` / `codex-desktop-inspector-width` |
-| 大量项目/对话查找 | 已实现 | 项目名/路径搜索、官方全文会话搜索、置顶排序、图钉标记、右键高频操作与分隔线 |
+| 大量项目/对话查找 | 已实现 | 项目名/路径搜索、官方全文会话搜索、项目分组、命中高亮、打开后定位首个匹配、置顶排序与右键高频操作 |
 | 背景图片本地持久化 | 已实现 | 使用 IndexedDB 保存 Blob，重启后恢复；不写入 Codex 配置、会话或源码目录 |
 | 一键生成分享包 | 已实现 | `npm run share` 生成包含安装器与中文使用说明的 ZIP，不包含个人数据 |
 | GitHub 一键更新 | 已实现 | `electron-updater` 检查公开 GitHub Releases；显示功能简介、手动下载、进度与安全重启安装；不后台自动下载 |
@@ -327,15 +336,15 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 检查 | 结果 |
 | --- | --- |
 | `npm run typecheck` | 通过，0 个 TypeScript 错误 |
-| `npm run build` | 通过；Vite 主包约 1.72 MB（gzip 约 545 KB），仅提示 chunk 大小 |
-| `npm test` | 11 个测试文件、40 项通过；新增更新状态文案、Release 说明归一化、GitHub 更新错误映射与更新服务状态机测试，并保留 citation、主题色、背景色、Diff 与线程 reducer 覆盖 |
+| `npm run build` | 通过；Vite 主包约 2.01 MB（gzip 约 633 KB），Mermaid 使用动态分包，KaTeX 字体随包本地提供 |
+| `npm test` | 15 个测试文件、51 项通过；新增对话导出与 HTML 转义、长对话窗口、提示词模板、Mermaid/KaTeX 渲染测试，并保留更新、citation、主题色、背景色、Diff 与线程 reducer 覆盖 |
 | `npm run test:integration` | 通过；真实 `codex.exe 0.179.0`：initialize、model/list、account/read、config/read、permissionProfile/list、project/list、thread/list、skills/list、experimentalFeature/list、server/diagnostics、thread/start 及重命名/归档/恢复/删除均成功 |
 | `npm run test:service` | 7 项通过；真实 `CodexService`：原有会话/写锁/归档流程、Hooks 与 Plugin 目录读取、隔离 `CODEX_HOME` 下的 MCP 配置写入、读取、删除与重载 |
-| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增 MCP 工具测试、Skills 启停、Plugin 搜索安装、实验功能切换、Hooks 展示和最终输出滚动稳定性回归；保留审批滚动条、更新、归档、citation 等覆盖；26 张截图 |
+| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增搜索分组高亮、Mermaid/公式、图片灯箱、Markdown/HTML/PDF 导出、提示词模板与长对话窗口回归；保留能力中心、滚动修复、审批、更新、归档等覆盖；31 张截图 |
 | `npm run verify:update` | 通过；确认 `latest.yml`、`app-update.yml`、安装器资产名、blockmap、Release 说明、ASAR 版本与 SHA-512 全部一致 |
-| Windows 目录打包 | 通过；`release\win-unpacked`，`app.asar` 约 10.0 MB，仅含 13 个打包路径/资源 |
+| Windows 目录打包 | 通过；`release\win-unpacked`，排除 source map 后 `app.asar` 约 6.6 MB（Mermaid/KaTeX 分块随包本地提供） |
 | Windows NSIS 安装包 | 通过；生成约 123 MB 安装器及 blockmap |
-| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.5.0-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
+| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.6.0-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
 
 测试隔离原则：真实 App Server 测试使用临时/工作区内独立 `CODEX_HOME`，没有复制用户 `auth.json`，没有改动原始 `.codex/config.toml`、安装或会话数据库；临时目录在测试后清理。
 
@@ -451,10 +460,20 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 - **滚动跳动修复**：流式输出时每帧最多执行一次瞬时粘底，移除反复启动的 `scroll-behavior: smooth`；使用 `ResizeObserver` 跟踪最终 Markdown/代码高亮高度变化，并关闭浏览器自动滚动锚点。
 - **验证**：真实 0.179.0 集成测试在隔离 `CODEX_HOME` 中完成 MCP 配置写入/删除；UI 测试验证能力中心多步操作以及最终输出时滚动距离始终保持在底部。
 
+### 0.6.0 更新：对话与文档能力
+
+- **Mermaid 与公式**：支持 ` ```mermaid ` 本地动态渲染、源码查看/复制；支持 KaTeX 行内和块级 LaTeX 公式与本地字体。
+- **图片灯箱**：Markdown 图片点击后全屏放大，支持背景点击、关闭按钮和 `Esc`。
+- **对话导出**：顶栏支持 Markdown、HTML、PDF；导出 HTML/PDF 转义用户内容并使用独立打印样式，PDF 由隐藏沙箱窗口生成。
+- **提示词模板**：内置 6 个高频模板，支持把当前输入保存为自定义模板并仅持久化到本机 `localStorage`。
+- **搜索增强**：结果按项目分组、显示数量、高亮命中词；打开结果后定位首个正文匹配位置。
+- **长对话窗口**：默认渲染最近 30 轮，每次按 20 轮加载更早历史，降低长会话 DOM 与高亮开销。
+- **验证**：15 个测试文件、51 项单元测试通过；真实 0.179.0 服务测试 7 项；UI 冒烟测试 31 张截图。
+
 其他已知事项：
 
 - 安装包未签名，正式分发应配置 EV/OV 证书与时间戳。
-- Electron 主包当前未做路由级懒加载；后续可将设置中心和大体积 Markdown/高亮模块拆包。
+- Mermaid 已动态分包，但渲染主包仍约 2 MB；后续可进一步拆分设置中心、高亮与低频率面板。
 - Vite/Chromium 的环境使配置读取需要真实用户目录写权限；应用正常安装到本地用户目录时由官方 CLI 管理这些写入。
 
 ## 技术决策与取舍
@@ -477,10 +496,10 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 
 1. 在普通 Windows 桌面会话中安装并执行首次真实 E2E：登录、新建项目、发送真实回合、命令/文件审批、中断、关闭时任务确认。
 2. 接入 Review 启动对话框（`review/start` 的 uncommittedChanges/baseBranch/commit/custom 目标）。
-3. 补齐 MCP 管理：OAuth 登录、`config/mcpServer/reload`、工具/资源浏览器；补齐 Skills 启停与插件安装/卸载。
-4. 增加 Profiles/项目级配置编辑、实验开关写入与配置版本冲突提示。
-5. 支持回合队列管理、交互式终端输入、非图片附件引用增强，以及大文件/超长历史的虚拟化渲染。
-6. 为前端做路由/组件拆包和性能优化；配置签名证书并建立 GitHub Actions/本地发布流水线。
+3. 完善真实 MCP OAuth、第三方 Plugin 市场和 Profiles 写入能力；为能力修改增加配置备份/回滚 UI。
+4. 支持回合队列管理、交互式终端输入、非图片附件与文件夹拖放。
+5. 将长对话窗口升级为真正按可视区域虚拟化，并继续拆分设置中心/Markdown/高亮代码。
+6. 配置 Windows 代码签名、稳定/Beta 发布通道与安装版升级 E2E。
 7. 每次官方 Codex CLI 更新后运行 `npm run protocol:generate`、`npm run test:integration`、`npm run test:service`，再更新适配层与功能映射表。
 8. 继续完善 Profiles 的官方支持的编辑/选择能力、Apps/Workspace 管理，以及真实 MCP OAuth 与第三方 Plugin 市场的端到端验证。
 
@@ -533,3 +552,13 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | Plugins 搜索安装与 Marketplaces | 实验功能与 Hooks |
 | --- | --- |
 | ![Plugins 能力中心](docs/screenshots/25-plugins-capability-light.png) | ![实验功能与 Hooks](docs/screenshots/26-features-hooks-light.png) |
+
+![全文搜索按项目分组并高亮命中词](docs/screenshots/27-search-grouped-results.png)
+
+![Mermaid 图表与 LaTeX 行内/块级公式](docs/screenshots/28-markdown-mermaid-math.png)
+
+![Markdown 图片全屏灯箱](docs/screenshots/29-image-lightbox.png)
+
+| 当前对话导出 Markdown / HTML / PDF | 内置与自定义提示词模板 |
+| --- | --- |
+| ![导出菜单](docs/screenshots/30-export-menu.png) | ![提示词模板](docs/screenshots/31-prompt-templates.png) |

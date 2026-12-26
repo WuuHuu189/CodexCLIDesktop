@@ -24,6 +24,7 @@ import type {
   AccountSnapshot,
   BootstrapData,
   CodexLogEntry,
+  ConversationExportFormat,
   DiagnosticsSnapshot,
   ModelOption,
   NotificationEnvelope,
@@ -63,6 +64,11 @@ import {
   extractAccentFromImage,
   loadImageElement,
 } from "./lib/backgroundPalette";
+import {
+  conversationToHtml,
+  conversationToMarkdown,
+  suggestedConversationFileName,
+} from "./lib/conversationExport";
 import {
   deleteStoredBackground,
   loadStoredBackground,
@@ -1087,6 +1093,46 @@ export default function App() {
     return () => observer.disconnect();
   }, [thread?.id, scheduleScrollToBottom]);
 
+  const scrollConversationToSearchMatch = useCallback((query: string) => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) {
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const viewport = conversationScrollRef.current;
+        const conversation = viewport?.querySelector(".conversation");
+        if (!viewport || !conversation) {
+          return;
+        }
+        const walker = document.createTreeWalker(
+          conversation,
+          NodeFilter.SHOW_TEXT,
+        );
+        let node = walker.nextNode();
+        while (node) {
+          const text = node.textContent || "";
+          const index = text.toLowerCase().indexOf(normalized);
+          if (index !== -1) {
+            const range = document.createRange();
+            range.setStart(node, index);
+            range.setEnd(node, index + normalized.length);
+            const matchRect = range.getBoundingClientRect();
+            const viewportRect = viewport.getBoundingClientRect();
+            const targetTop =
+              viewport.scrollTop +
+              matchRect.top -
+              viewportRect.top -
+              viewport.clientHeight / 2;
+            viewport.scrollTop = Math.max(0, targetTop);
+            return;
+          }
+          node = walker.nextNode();
+        }
+      });
+    });
+  }, []);
+
   const handleSelectThread = async (threadId: string, archived = showArchived) => {
     stickToBottomRef.current = true;
     selectedThreadIdRef.current = threadId;
@@ -1095,7 +1141,11 @@ export default function App() {
     setCompletionAlerts((current) =>
       current.filter((item) => item.threadId !== threadId),
     );
+    const searchQuery = searchQueryRef.current.trim();
     await loadSelectedThread(threadId);
+    if (searchQuery) {
+      scrollConversationToSearchMatch(searchQuery);
+    }
   };
 
   const handleSelectProject = (projectId: string | null) => {
@@ -1601,6 +1651,33 @@ export default function App() {
     }
   };
 
+  const handleExportConversation = async (format: ConversationExportFormat) => {
+    const current = threadRef.current;
+    if (!current) {
+      return;
+    }
+    try {
+      const result = await window.codexDesktop.exportConversation({
+        format,
+        title: threadTitle(current),
+        suggestedName: suggestedConversationFileName(current),
+        markdown: conversationToMarkdown(current),
+        html: conversationToHtml(current),
+      });
+      if (result.saved) {
+        notify(
+          `对话已导出：${result.filePath || threadTitle(current)}`,
+          "success",
+        );
+      }
+    } catch (error) {
+      notify(
+        `导出失败：${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+    }
+  };
+
   const handleRevealPath = async (targetPath: string) => {
     try {
       await window.codexDesktop.revealPath(targetPath);
@@ -2019,6 +2096,7 @@ export default function App() {
           onRename={handleRename}
           onFork={() => void handleFork()}
           onArchive={() => void handleArchiveToggle()}
+          onExport={(format) => void handleExportConversation(format)}
           onDelete={() => {
             if (thread) {
               setModal({

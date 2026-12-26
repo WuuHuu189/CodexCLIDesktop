@@ -583,6 +583,21 @@ export interface ConfigWriteInput {
   mergeStrategy?: "replace" | "upsert";
 }
 
+export type ConversationExportFormat = "markdown" | "html" | "pdf";
+
+export interface ConversationExportInput {
+  format: ConversationExportFormat;
+  title: string;
+  suggestedName: string;
+  markdown: string;
+  html: string;
+}
+
+export interface ConversationExportResult {
+  saved: boolean;
+  filePath: string | null;
+}
+
 export interface ThreadListQuery {
   searchTerm?: string;
   projectId?: string | null;
@@ -687,6 +702,7 @@ export interface CodexDesktopApi {
   revealPath(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
   copyText(text: string): Promise<void>;
+  exportConversation(input: ConversationExportInput): Promise<ConversationExportResult>;
   onRuntimeStatus(listener: (status: RuntimeStatus) => void): () => void;
   onNotification(listener: (event: NotificationEnvelope) => void): () => void;
   onServerRequest(listener: (request: ServerRequestEnvelope) => void): () => void;
@@ -767,6 +783,7 @@ export const IPC_CHANNELS = {
   revealPath: "desktop:revealPath",
   openExternal: "desktop:openExternal",
   copyText: "desktop:copyText",
+  exportConversation: "desktop:exportConversation",
   runtimeStatus: "event:runtimeStatus",
   notification: "event:notification",
   serverRequest: "event:serverRequest",

@@ -1,13 +1,23 @@
 import {
   ArrowUp,
   ImagePlus,
+  ListTree,
   LoaderCircle,
   Paperclip,
+  Plus,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PickedImage } from "../shared/contracts";
+import {
+  BUILTIN_PROMPT_TEMPLATES,
+  loadCustomPromptTemplates,
+  saveCustomPromptTemplates,
+  type PromptTemplate,
+} from "../lib/promptTemplates";
 
 export function Composer({
   disabled,
@@ -27,7 +37,18 @@ export function Composer({
   const [text, setText] = useState("");
   const [images, setImages] = useState<PickedImage[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [customTemplates, setCustomTemplates] = useState<PromptTemplate[]>(() =>
+    loadCustomPromptTemplates(),
+  );
+  const [templateName, setTemplateName] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const templateButtonRef = useRef<HTMLButtonElement>(null);
+  const [templatePosition, setTemplatePosition] = useState({
+    left: 16,
+    bottom: 80,
+  });
+  const templates = [...BUILTIN_PROMPT_TEMPLATES, ...customTemplates];
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -44,6 +65,35 @@ export function Composer({
     }
     setImages([]);
   }, [activeTurnId]);
+
+  useEffect(() => {
+    if (!templatesOpen) {
+      return;
+    }
+    const updatePosition = () => {
+      const rect = templateButtonRef.current?.getBoundingClientRect();
+      if (!rect) {
+        return;
+      }
+      const width = Math.min(430, window.innerWidth - 24);
+      setTemplatePosition({
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)),
+        bottom: Math.max(12, window.innerHeight - rect.top + 8),
+      });
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTemplatesOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [templatesOpen]);
 
   const submit = async () => {
     if (disabled || submitting) {
@@ -82,6 +132,47 @@ export function Composer({
     }
   };
 
+  const applyTemplate = (template: PromptTemplate) => {
+    setText((current) =>
+      current.trim() ? `${current.trim()}\n\n${template.content}` : template.content,
+    );
+    setTemplatesOpen(false);
+    window.requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      textarea?.focus();
+      textarea?.setSelectionRange(
+        textarea.value.length,
+        textarea.value.length,
+      );
+    });
+  };
+
+  const saveCurrentAsTemplate = () => {
+    const content = text.trim();
+    if (!content) {
+      return;
+    }
+    const name = templateName.trim() || `自定义模板 ${customTemplates.length + 1}`;
+    const next = [
+      ...customTemplates,
+      {
+        id: `custom-${Date.now()}`,
+        name: name.slice(0, 60),
+        description: "从当前输入保存的本机模板",
+        content,
+      },
+    ];
+    setCustomTemplates(next);
+    saveCustomPromptTemplates(next);
+    setTemplateName("");
+  };
+
+  const removeCustomTemplate = (id: string) => {
+    const next = customTemplates.filter((template) => template.id !== id);
+    setCustomTemplates(next);
+    saveCustomPromptTemplates(next);
+  };
+
   return (
     <div className="composer-shell">
       {images.length > 0 && (
@@ -104,6 +195,95 @@ export function Composer({
         </div>
       )}
       <div className="composer">
+        <div className="composer-template-anchor">
+          <button
+            ref={templateButtonRef}
+            type="button"
+            className={`composer__icon-button ${templatesOpen ? "is-active" : ""}`}
+            onClick={() => setTemplatesOpen((value) => !value)}
+            title="提示词模板"
+            aria-label="提示词模板"
+            aria-expanded={templatesOpen}
+          >
+            <ListTree size={18} />
+          </button>
+          {templatesOpen &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                className="template-picker-backdrop"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setTemplatesOpen(false);
+                  }
+                }}
+              >
+              <div
+                className="template-picker"
+                role="dialog"
+                aria-label="提示词模板"
+                style={{
+                  left: `${templatePosition.left}px`,
+                  bottom: `${templatePosition.bottom}px`,
+                }}
+              >
+              <div className="template-picker__header">
+                <strong>提示词模板</strong>
+                <button
+                  type="button"
+                  aria-label="关闭提示词模板"
+                  onClick={() => setTemplatesOpen(false)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="template-picker__list">
+                {templates.map((template) => (
+                  <div className="template-card" key={template.id}>
+                    <button
+                      type="button"
+                      className="template-card__apply"
+                      onClick={() => applyTemplate(template)}
+                    >
+                      <strong>{template.name}</strong>
+                      <span>{template.description}</span>
+                    </button>
+                    {!template.builtin && (
+                      <button
+                        type="button"
+                        className="template-card__delete"
+                        aria-label={`删除模板 ${template.name}`}
+                        onClick={() => removeCustomTemplate(template.id)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="template-picker__save">
+                <input
+                  value={templateName}
+                  onChange={(event) => setTemplateName(event.target.value)}
+                  placeholder="给当前输入命名（可选）"
+                  aria-label="新模板名称"
+                />
+                <button
+                  type="button"
+                  className="button button--small"
+                  disabled={!text.trim()}
+                  onClick={saveCurrentAsTemplate}
+                  title={text.trim() ? "将当前输入保存为模板" : "请先输入内容"}
+                >
+                  <Plus size={13} />
+                  保存当前输入
+                </button>
+              </div>
+              </div>
+              </div>,
+              document.body,
+            )}
+        </div>
         <button
           type="button"
           className="composer__icon-button"

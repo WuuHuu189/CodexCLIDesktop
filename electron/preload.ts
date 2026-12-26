@@ -110,6 +110,8 @@ const api: CodexDesktopApi = {
   revealPath: (path) => ipcRenderer.invoke(IPC_CHANNELS.revealPath, path),
   openExternal: (url) => ipcRenderer.invoke(IPC_CHANNELS.openExternal, url),
   copyText: (text) => ipcRenderer.invoke(IPC_CHANNELS.copyText, text),
+  exportConversation: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.exportConversation, input),
   onRuntimeStatus: (listener: (status: RuntimeStatus) => void) =>
     subscribe(IPC_CHANNELS.runtimeStatus, listener),
   onNotification: (listener: (event: NotificationEnvelope) => void) =>

@@ -42,6 +42,7 @@ async function installMockBridge(page) {
       updateStates: [],
       installedUpdates: 0,
       capabilityActions: [],
+      exports: [],
     };
     const models = [
       {
@@ -184,7 +185,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> CodexCLIDesktop@0.5.0 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 11 test files passed\n\u001b[32m✓\u001b[0m 40 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.6.0 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 15 test files passed\n\u001b[32m✓\u001b[0m 51 tests passed\n",
             },
             {
               id: "file-1",
@@ -837,6 +838,17 @@ async function installMockBridge(page) {
       copyText: async (text) => {
         window.__mock.copiedText = text;
       },
+      exportConversation: async (input) => {
+        const extension =
+          input.format === "markdown"
+            ? "md"
+            : input.format === "html"
+              ? "html"
+              : "pdf";
+        const filePath = `D:\\Documents\\${input.suggestedName}.${extension}`;
+        listeners.exports.push({ ...input, filePath });
+        return { saved: true, filePath };
+      },
       setNotificationPreferences: async (preferences) => {
         listeners.notificationPreferences = preferences;
       },
@@ -911,6 +923,18 @@ async function main() {
 
   try {
     await installMockBridge(page);
+    await page.route("**/test-preview.svg", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6d5dfc"/><stop offset="1" stop-color="#19b8a6"/></linearGradient></defs>
+          <rect width="960" height="480" rx="28" fill="url(#g)"/>
+          <text x="480" y="235" text-anchor="middle" fill="white" font-size="48" font-family="Segoe UI, sans-serif">Codex Document Preview</text>
+          <text x="480" y="285" text-anchor="middle" fill="#e9efff" font-size="24" font-family="Segoe UI, sans-serif">Click to open lightbox</text>
+        </svg>`,
+      }),
+    );
     await page.goto("http://127.0.0.1:4173", { waitUntil: "networkidle" });
     await page.waitForSelector(".app-shell");
     await page.screenshot({ path: path.join(screenshotDir, "01-empty-workbench-dark.png") });
@@ -970,6 +994,21 @@ async function main() {
         document.querySelectorAll(".project-item").length === 1 &&
         document.querySelector(".project-item")?.textContent?.includes("Design Tokens"),
     );
+    await page.waitForSelector(".search-result-group");
+    await page.waitForSelector(".thread-item__snippet mark");
+    const searchEnhancementState = await page.evaluate(() => ({
+      group:
+        document.querySelector(".search-result-group")?.textContent?.trim() ||
+        "",
+      highlighted:
+        document.querySelector(".thread-item__snippet mark")?.textContent || "",
+      header:
+        document.querySelector(".sidebar-section--threads .sidebar-section__header")
+          ?.textContent?.trim() || "",
+    }));
+    await page.screenshot({
+      path: path.join(screenshotDir, "27-search-grouped-results.png"),
+    });
     const projectSearchResult = await page.locator(".project-list").innerText();
     await globalSearch.fill("ZZZ_NO_SUCH_PROJECT_OR_THREAD");
     await page.waitForSelector(".project-search-empty");
@@ -1752,6 +1791,156 @@ async function main() {
         ),
       };
     });
+    await page.evaluate(() => {
+      const markdown = [
+        "## 文档渲染增强",
+        "",
+        "行内公式：$E = mc^2$。",
+        "",
+        "$$",
+        "\\int_0^1 x^2 dx = \\frac{1}{3}",
+        "$$",
+        "",
+        "```mermaid",
+        "graph TD",
+        "  A[用户问题] --> B[Codex 分析]",
+        "  B --> C[生成图表与文档]",
+        "```",
+        "",
+        "![架构预览](/test-preview.svg)",
+      ].join("\n");
+      window.__mock.emitNotification("item/completed", {
+        threadId: "019b-test-thread-file-tree",
+        turnId: "turn-output-jitter",
+        item: {
+          id: "doc-enhancement",
+          type: "agentMessage",
+          text: markdown,
+        },
+      });
+    });
+    await page.waitForSelector(".katex");
+    await page.waitForSelector(".mermaid-diagram svg", { timeout: 30000 });
+    await page.waitForSelector(".markdown-image-wrap img", { timeout: 15000 });
+    const markdownEnhancementState = await page.evaluate(() => ({
+      katexCount: document.querySelectorAll(".katex").length,
+      displayMath: Boolean(document.querySelector(".katex-display")),
+      mermaidSvg: Boolean(document.querySelector(".mermaid-diagram svg")),
+      mermaidSource:
+        document.querySelector(".mermaid-source")?.textContent || "",
+      imageCount: document.querySelectorAll(".markdown-image-wrap img").length,
+    }));
+    await page.waitForTimeout(220);
+    await page.screenshot({
+      path: path.join(screenshotDir, "28-markdown-mermaid-math.png"),
+    });
+    await page.locator(".markdown-image-wrap").last().click();
+    await page.waitForSelector(".image-lightbox");
+    const lightboxState = await page.evaluate(() => ({
+      open: Boolean(document.querySelector(".image-lightbox")),
+      alt: document.querySelector(".image-lightbox > img")?.getAttribute("alt") || "",
+      closeButton: Boolean(document.querySelector(".image-lightbox__close")),
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "29-image-lightbox.png"),
+    });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".image-lightbox", { state: "detached" });
+    const exportMenuSummary = page.locator(".topbar-export-menu summary");
+    await exportMenuSummary.click();
+    await page.waitForSelector(".topbar-export-menu__items");
+    await page.waitForTimeout(160);
+    await page.screenshot({
+      path: path.join(screenshotDir, "30-export-menu.png"),
+    });
+    for (const [label, expectedFormat] of [
+      ["导出 Markdown", "markdown"],
+      ["导出 HTML", "html"],
+      ["导出 PDF", "pdf"],
+    ]) {
+      const menuOpen = await page
+        .locator(".topbar-export-menu")
+        .evaluate((element) => element.hasAttribute("open"));
+      if (!menuOpen) {
+        await exportMenuSummary.click();
+      }
+      const countBefore = await page.evaluate(
+        () => window.__mock.listeners.exports.length,
+      );
+      await page
+        .locator(".topbar-export-menu__items")
+        .getByRole("button", { name: label })
+        .click();
+      await page.waitForFunction(
+        (expectedCount) =>
+          window.__mock.listeners.exports.length === expectedCount,
+        countBefore + 1,
+      );
+      const exported = await page.evaluate(
+        () => window.__mock.listeners.exports.at(-1),
+      );
+      if (exported.format !== expectedFormat) {
+        throw new Error(
+          `Export format mismatch: expected ${expectedFormat}, got ${exported.format}`,
+        );
+      }
+    }
+    const exportState = await page.evaluate(() => ({
+      formats: window.__mock.listeners.exports.map((item) => item.format),
+      markdown:
+        window.__mock.listeners.exports.find(
+          (item) => item.format === "markdown",
+        )?.markdown || "",
+      html:
+        window.__mock.listeners.exports.find((item) => item.format === "html")
+          ?.html || "",
+      names: window.__mock.listeners.exports.map(
+        (item) => item.suggestedName,
+      ),
+    }));
+
+    await page.getByLabel("提示词模板").click();
+    await page.waitForSelector(".template-picker");
+    await page
+      .locator(".template-card")
+      .filter({ hasText: "代码审查" })
+      .locator(".template-card__apply")
+      .click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('textarea[aria-label="发送给 Codex 的消息"]')
+          ?.value?.includes("请审查当前变更"),
+    );
+    await page
+      .locator('textarea[aria-label="发送给 Codex 的消息"]')
+      .fill("请审查当前改动并给出风险排序");
+    await page.getByLabel("提示词模板").click();
+    await page.getByLabel("新模板名称").fill("我的改动审查");
+    await page.getByRole("button", { name: "保存当前输入" }).click();
+    await page.waitForFunction(() =>
+      JSON.parse(
+        localStorage.getItem("codex-desktop-prompt-templates") || "[]",
+      ).some((item) => item.name === "我的改动审查"),
+    );
+    const promptTemplateState = await page.evaluate(() => ({
+      pickerVisible: Boolean(document.querySelector(".template-picker")),
+      builtinNames: Array.from(
+        document.querySelectorAll(".template-card__apply strong"),
+      ).map((item) => item.textContent || ""),
+      stored: JSON.parse(
+        localStorage.getItem("codex-desktop-prompt-templates") || "[]",
+      ),
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "31-prompt-templates.png"),
+    });
+    await page.getByLabel("关闭提示词模板").click();
+    await page
+      .locator('textarea[aria-label="发送给 Codex 的消息"]')
+      .fill("");
     const longApprovalRequestId = await page.evaluate(() => {
       const command = [
         "npm run test -- approval-center",
@@ -1957,6 +2146,36 @@ async function main() {
     await page.screenshot({
       path: path.join(screenshotDir, "20-update-installing-dark.png"),
     });
+    await page.evaluate(() => {
+      const threadId = "019b-test-thread-file-tree";
+      const completedAt = Math.floor(Date.now() / 1000);
+      for (let index = 0; index < 40; index += 1) {
+        window.__mock.emitNotification("turn/completed", {
+          threadId,
+          turn: {
+            id: `turn-window-${index}`,
+            status: "completed",
+            items: [],
+            error: null,
+            startedAt: completedAt - 1,
+            completedAt,
+            durationMs: 100,
+          },
+        });
+      }
+    });
+    await page.waitForSelector(".turn-load-earlier");
+    const turnWindowBefore = await page.evaluate(() => ({
+      renderedTurns: document.querySelectorAll(".conversation .turn").length,
+      buttonText:
+        document.querySelector(".turn-load-earlier")?.textContent?.trim() || "",
+    }));
+    await page.locator(".turn-load-earlier").click();
+    await page.waitForSelector(".turn-load-earlier", { state: "detached" });
+    const turnWindowAfter = await page.evaluate(() => ({
+      renderedTurns: document.querySelectorAll(".conversation .turn").length,
+      buttonVisible: Boolean(document.querySelector(".turn-load-earlier")),
+    }));
     const required = [
       checks.title.includes("Codex CLI Desktop"),
       checks.conversation.includes("已修复连续审批时的队列消费问题"),
@@ -2082,6 +2301,34 @@ async function main() {
         outputScrollState.scrollBehavior === "auto" &&
         outputScrollState.overflowAnchor === "none" &&
         outputScrollState.finalTextVisible,
+      searchEnhancementState.group.includes("WuuHuu Harness") &&
+        searchEnhancementState.highlighted.toLowerCase() === "design" &&
+        searchEnhancementState.header.includes("搜索结果"),
+      markdownEnhancementState.katexCount >= 2 &&
+        markdownEnhancementState.displayMath &&
+        markdownEnhancementState.mermaidSvg &&
+        markdownEnhancementState.mermaidSource.includes("graph TD") &&
+        markdownEnhancementState.imageCount >= 1 &&
+        lightboxState.open &&
+        lightboxState.alt === "架构预览" &&
+        lightboxState.closeButton,
+      exportState.formats.join(",") === "markdown,html,pdf" &&
+        exportState.markdown.includes("# 文件树与 Diff 面板") &&
+        exportState.markdown.includes("文档渲染增强") &&
+        exportState.html.includes("@media print") &&
+        exportState.html.includes("文档渲染增强") &&
+        exportState.names.every(
+          (name) => name && !/[<>:"/\\|?*]/.test(name),
+        ),
+      promptTemplateState.pickerVisible &&
+        promptTemplateState.builtinNames.includes("代码审查") &&
+        promptTemplateState.stored.some(
+          (item) => item.name === "我的改动审查",
+        ),
+      turnWindowBefore.renderedTurns === 30 &&
+        turnWindowBefore.buttonText.includes("加载更早的回合") &&
+        turnWindowAfter.renderedTurns > 30 &&
+        !turnWindowAfter.buttonVisible,
       approvalScrollTopState.scrollHeight >
         approvalScrollTopState.clientHeight + 120 &&
         approvalScrollTopState.scrollbarWidth >= 10 &&
@@ -2179,6 +2426,13 @@ async function main() {
             archivedGuardState,
             restoredArchivedState,
             outputScrollState,
+            searchEnhancementState,
+            markdownEnhancementState,
+            lightboxState,
+            exportState,
+            promptTemplateState,
+            turnWindowBefore,
+            turnWindowAfter,
             approvalScrollTopState,
             approvalScrollWheelState,
             approvalScrollBottomState,
@@ -2231,6 +2485,11 @@ async function main() {
             "24-skills-capability-light.png",
             "25-plugins-capability-light.png",
             "26-features-hooks-light.png",
+            "27-search-grouped-results.png",
+            "28-markdown-mermaid-math.png",
+            "29-image-lightbox.png",
+            "30-export-menu.png",
+            "31-prompt-templates.png",
           ],
           viewport: "1520x960",
           note: "Renderer smoke test used the typed in-browser test fixture. Backend protocol tests run separately against the installed official Codex CLI.",

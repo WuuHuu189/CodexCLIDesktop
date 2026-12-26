@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  Download,
   GitFork,
   LoaderCircle,
   PanelLeftOpen,
@@ -17,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type {
+  ConversationExportFormat,
   ModelOption,
   ProjectRecord,
   RuntimeStatus,
@@ -127,6 +129,7 @@ export function Topbar({
   onFork,
   onArchive,
   onDelete,
+  onExport,
 }: {
   runtime: RuntimeStatus;
   thread: ThreadRecord | null;
@@ -155,6 +158,7 @@ export function Topbar({
   onFork: () => void;
   onArchive: () => void;
   onDelete: () => void;
+  onExport: (format: ConversationExportFormat) => void;
 }) {
   const selectedModelInfo = models.find((model) => model.model === selectedModel);
   const efforts: Array<{ reasoningEffort: string }> =
@@ -201,6 +205,37 @@ export function Topbar({
             >
               <GitFork size={15} />
             </button>
+            <details className="topbar-export-menu">
+              <summary
+                className="icon-button"
+                title="导出当前对话"
+                aria-label="导出当前对话"
+              >
+                <Download size={15} />
+              </summary>
+              <div className="topbar-export-menu__items">
+                {(
+                  [
+                    ["markdown", "导出 Markdown"],
+                    ["html", "导出 HTML"],
+                    ["pdf", "导出 PDF"],
+                  ] as Array<[ConversationExportFormat, string]>
+                ).map(([format, label]) => (
+                  <button
+                    type="button"
+                    key={format}
+                    onClick={(event) => {
+                      onExport(format);
+                      event.currentTarget
+                        .closest("details")
+                        ?.removeAttribute("open");
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </details>
             <button
               type="button"
               className="icon-button"
