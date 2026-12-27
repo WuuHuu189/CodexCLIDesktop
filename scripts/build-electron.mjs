@@ -15,7 +15,7 @@ export async function buildElectron() {
     target: "node22",
     sourcemap: true,
     minify: false,
-    external: ["electron"],
+    external: ["electron", "@homebridge/node-pty-prebuilt-multiarch"],
     logLevel: "info",
     absWorkingDir: root,
   };

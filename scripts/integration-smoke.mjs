@@ -82,7 +82,7 @@ class ProbeClient {
       clientInfo: {
         name: "codex_cli_desktop_smoke",
         title: "Codex CLI Desktop Smoke Test",
-        version: "0.6.1",
+        version: "0.7.0",
       },
       capabilities: {
         experimentalApi: true,

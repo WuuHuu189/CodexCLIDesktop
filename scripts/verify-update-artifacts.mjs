@@ -95,6 +95,41 @@ if (packagedMetadata.version !== version) {
     `app.asar 版本 ${packagedMetadata.version} 与 package.json ${version} 不一致。`,
   );
 }
+const packagedMain = asar.extractFile(asarPath, "dist-electron/main.cjs").toString("utf8");
+const packagedPreload = asar
+  .extractFile(asarPath, "dist-electron/preload.cjs")
+  .toString("utf8");
+for (const marker of ["terminal:create", "terminal:write", "desktop:openTerminal"]) {
+  if (!packagedMain.includes(marker) || !packagedPreload.includes(marker)) {
+    throw new Error(`app.asar 缺少终端 IPC 合同：${marker}`);
+  }
+}
+if (
+  !packagedMain.includes('require("@homebridge/node-pty-prebuilt-multiarch")')
+) {
+  throw new Error("app.asar 的主进程缺少原生 node-pty 运行时引用。");
+}
+const unpackedTerminalRoot = path.join(
+  releaseDirectory,
+  "win-unpacked",
+  "resources",
+  "app.asar.unpacked",
+  "node_modules",
+  "@homebridge",
+  "node-pty-prebuilt-multiarch",
+);
+for (const requiredFile of [
+  path.join("lib", "windowsTerminal.js"),
+  path.join("prebuilds", "win32-x64", "conpty.node"),
+  path.join("prebuilds", "win32-x64", "conpty_console_list.node"),
+  path.join("prebuilds", "win32-x64", "conpty", "conpty.dll"),
+  path.join("prebuilds", "win32-x64", "conpty", "OpenConsole.exe"),
+]) {
+  requireFile(
+    path.join(unpackedTerminalRoot, requiredFile),
+    `解包后的原生终端文件 ${requiredFile}`,
+  );
+}
 
 process.stdout.write(
   `${JSON.stringify(
@@ -112,6 +147,11 @@ process.stdout.write(
         repo: "CodexCLIDesktop",
       },
       releaseNotes: true,
+      packagedTerminal: {
+        ipcBridge: true,
+        nativePrebuild: "win32-x64",
+        unpacked: true,
+      },
     },
     null,
     2,

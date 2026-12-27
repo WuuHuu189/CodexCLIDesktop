@@ -598,6 +598,29 @@ export interface ConversationExportResult {
   filePath: string | null;
 }
 
+export interface TerminalCreateInput {
+  cwd: string;
+  cols: number;
+  rows: number;
+}
+
+export interface TerminalSessionInfo {
+  id: string;
+  cwd: string;
+  shell: string;
+}
+
+export interface TerminalDataEvent {
+  id: string;
+  data: string;
+}
+
+export interface TerminalExitEvent {
+  id: string;
+  exitCode: number;
+  signal: number | null;
+}
+
 export interface ThreadListQuery {
   searchTerm?: string;
   projectId?: string | null;
@@ -699,6 +722,10 @@ export interface CodexDesktopApi {
   getGitDiff(path: string, file?: string | null): Promise<GitDiff>;
   openInEditor(path: string, preferredEditor?: string): Promise<boolean>;
   openTerminal(path: string): Promise<boolean>;
+  createTerminal(input: TerminalCreateInput): Promise<TerminalSessionInfo>;
+  writeTerminal(id: string, data: string): Promise<void>;
+  resizeTerminal(id: string, cols: number, rows: number): Promise<void>;
+  disposeTerminal(id: string): Promise<void>;
   openFilePath(path: string): Promise<void>;
   revealPath(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
@@ -717,6 +744,8 @@ export interface CodexDesktopApi {
   downloadUpdate(): Promise<UpdateState>;
   installUpdate(): Promise<UpdateInstallResult>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
+  onTerminalData(listener: (event: TerminalDataEvent) => void): () => void;
+  onTerminalExit(listener: (event: TerminalExitEvent) => void): () => void;
 }
 
 export const IPC_CHANNELS = {
@@ -781,6 +810,10 @@ export const IPC_CHANNELS = {
   getGitDiff: "desktop:getGitDiff",
   openInEditor: "desktop:openInEditor",
   openTerminal: "desktop:openTerminal",
+  createTerminal: "terminal:create",
+  writeTerminal: "terminal:write",
+  resizeTerminal: "terminal:resize",
+  disposeTerminal: "terminal:dispose",
   openFilePath: "desktop:openFilePath",
   revealPath: "desktop:revealPath",
   openExternal: "desktop:openExternal",
@@ -799,4 +832,6 @@ export const IPC_CHANNELS = {
   downloadUpdate: "updater:download",
   installUpdate: "updater:install",
   updateState: "event:updateState",
+  terminalData: "event:terminalData",
+  terminalExit: "event:terminalExit",
 } as const;

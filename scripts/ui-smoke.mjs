@@ -29,6 +29,8 @@ async function installMockBridge(page) {
     const now = Math.floor(Date.now() / 1000);
     const threadId = "019b-test-thread-approval-flow";
     let requestCounter = 90;
+    let terminalSequence = 0;
+    const terminalBuffers = new Map();
     const listeners = {
       notifications: [],
       requests: [],
@@ -44,6 +46,12 @@ async function installMockBridge(page) {
       capabilityActions: [],
       exports: [],
       terminalOpens: [],
+      terminalData: [],
+      terminalExit: [],
+      terminalCreated: [],
+      terminalWrites: [],
+      terminalResizes: [],
+      terminalDisposed: [],
     };
     const models = [
       {
@@ -186,7 +194,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> CodexCLIDesktop@0.6.1 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 15 test files passed\n\u001b[32m✓\u001b[0m 51 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.7.0 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 16 test files passed\n\u001b[32m✓\u001b[0m 55 tests passed\n",
             },
             {
               id: "file-1",
@@ -834,6 +842,56 @@ async function installMockBridge(page) {
         listeners.terminalOpens.push(targetPath);
         return true;
       },
+      createTerminal: async (input) => {
+        terminalSequence += 1;
+        const id = `terminal-test-${terminalSequence}`;
+        const info = {
+          id,
+          cwd: input.cwd,
+          shell: "powershell.exe",
+        };
+        listeners.terminalCreated.push({ ...input, id, shell: info.shell });
+        terminalBuffers.set(id, "");
+        setTimeout(() => {
+          listeners.terminalData.forEach((listener) =>
+            listener({
+              id,
+              data: "\u001b[32mWindows PowerShell\u001b[0m\r\nPS D:\\WuuHuu Harness> ",
+            }),
+          );
+        }, 12);
+        return info;
+      },
+      writeTerminal: async (id, data) => {
+        listeners.terminalWrites.push({ id, data });
+        for (const character of data) {
+          if (character === "\r" || character === "\n") {
+            const command = terminalBuffers.get(id) || "";
+            terminalBuffers.set(id, "");
+            const output = command.trimStart().startsWith("echo ")
+              ? command.trimStart().slice(5)
+              : "";
+            listeners.terminalData.forEach((listener) =>
+              listener({
+                id,
+                data: `\r\n${output}\r\nPS D:\\WuuHuu Harness> `,
+              }),
+            );
+          } else {
+            terminalBuffers.set(id, (terminalBuffers.get(id) || "") + character);
+            listeners.terminalData.forEach((listener) =>
+              listener({ id, data: character }),
+            );
+          }
+        }
+      },
+      resizeTerminal: async (id, cols, rows) => {
+        listeners.terminalResizes.push({ id, cols, rows });
+      },
+      disposeTerminal: async (id) => {
+        listeners.terminalDisposed.push(id);
+        terminalBuffers.delete(id);
+      },
       openFilePath: async (targetPath) => {
         window.__mock.openedFiles = window.__mock.openedFiles || [];
         window.__mock.openedFiles.push(targetPath);
@@ -895,6 +953,8 @@ async function installMockBridge(page) {
       onLog(listener) { listeners.logs.push(listener); return unsubscribe(); },
       onFocusThreadRequest(listener) { listeners.focusThreads.push(listener); return unsubscribe(); },
       onUpdateState(listener) { listeners.updateStates.push(listener); return unsubscribe(); },
+      onTerminalData(listener) { listeners.terminalData.push(listener); return unsubscribe(); },
+      onTerminalExit(listener) { listeners.terminalExit.push(listener); return unsubscribe(); },
     };
   });
 }
@@ -1811,6 +1871,82 @@ async function main() {
           .querySelector('button[aria-label="在当前目录打开终端"]')
           ?.getAttribute("title") || "",
     }));
+    await page
+      .locator(".inspector__tabs button")
+      .filter({ hasText: "终端" })
+      .click();
+    await page.waitForSelector(".terminal-panel .xterm");
+    await page.waitForFunction(
+      () => window.__mock.listeners.terminalCreated.length === 1,
+    );
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent?.includes("Windows PowerShell"),
+    );
+    await page.locator(".terminal-host").click({ position: { x: 60, y: 40 } });
+    await page.waitForFunction(() =>
+      document.activeElement?.classList.contains("xterm-helper-textarea"),
+    );
+    await page.keyboard.type("echo MOCK_TERMINAL_OK");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent?.includes("MOCK_TERMINAL_OK"),
+    );
+    await page
+      .locator(".inspector__tabs button")
+      .filter({ hasText: "过程" })
+      .click();
+    await page.waitForSelector(".inspector__terminal.is-hidden", {
+      state: "attached",
+    });
+    await page
+      .locator(".inspector__tabs button")
+      .filter({ hasText: "终端" })
+      .click();
+    await page.waitForSelector(".terminal-panel:not(.is-hidden) .xterm");
+    const terminalBeforeRestart = await page.evaluate(() => ({
+      created: window.__mock.listeners.terminalCreated.length,
+      disposed: window.__mock.listeners.terminalDisposed.length,
+      text: document.querySelector(".xterm-rows")?.textContent || "",
+    }));
+    await page.waitForTimeout(180);
+    await page.screenshot({
+      path: path.join(screenshotDir, "32-embedded-terminal.png"),
+    });
+    await page.getByRole("button", { name: "重启终端" }).click();
+    await page.waitForFunction(
+      () => window.__mock.listeners.terminalCreated.length === 2,
+    );
+    await page.waitForSelector(".terminal-panel__status.is-running");
+    const externalTerminalCount = terminalLaunchState.paths.length;
+    await page.getByRole("button", { name: "在外部终端打开" }).click();
+    await page.waitForFunction(
+      (expected) => window.__mock.listeners.terminalOpens.length === expected,
+      externalTerminalCount + 1,
+    );
+    const embeddedTerminalState = await page.evaluate(
+      (beforeRestart) => ({
+        beforeRestart,
+        created: window.__mock.listeners.terminalCreated.map((item) => ({
+          cwd: item.cwd,
+          shell: item.shell,
+        })),
+        writes: window.__mock.listeners.terminalWrites
+          .map((item) => item.data)
+          .join(""),
+        disposed: [...window.__mock.listeners.terminalDisposed],
+        resized: window.__mock.listeners.terminalResizes.length > 0,
+        externalOpens: [...window.__mock.listeners.terminalOpens],
+        statusText:
+          document.querySelector(".terminal-panel__status")?.textContent || "",
+        helperText:
+          document.querySelector(".terminal-panel__footer")?.textContent || "",
+      }),
+      terminalBeforeRestart,
+    );
     await page.evaluate(() => {
       const markdown = [
         "## 文档渲染增强",
@@ -2325,6 +2461,24 @@ async function main() {
         outputScrollState.finalTextVisible,
       terminalLaunchState.paths.includes("D:\\WuuHuu Harness") &&
         terminalLaunchState.buttonTitle.includes("D:\\WuuHuu Harness"),
+      embeddedTerminalState.beforeRestart.created === 1 &&
+        embeddedTerminalState.beforeRestart.disposed === 0 &&
+        embeddedTerminalState.beforeRestart.text.includes("Windows PowerShell") &&
+        embeddedTerminalState.beforeRestart.text.includes("MOCK_TERMINAL_OK") &&
+        embeddedTerminalState.created.length === 2 &&
+        embeddedTerminalState.created.every(
+          (item) =>
+            item.cwd === "D:\\WuuHuu Harness" &&
+            item.shell === "powershell.exe",
+        ) &&
+        embeddedTerminalState.writes.includes("echo MOCK_TERMINAL_OK") &&
+        embeddedTerminalState.disposed.length === 1 &&
+        embeddedTerminalState.resized &&
+        embeddedTerminalState.externalOpens.length ===
+          terminalLaunchState.paths.length + 1 &&
+        embeddedTerminalState.statusText.includes("运行中") &&
+        embeddedTerminalState.helperText.includes("powershell.exe") &&
+        embeddedTerminalState.helperText.includes("Ctrl+Shift+C"),
       searchEnhancementState.group.includes("WuuHuu Harness") &&
         searchEnhancementState.highlighted.toLowerCase() === "design" &&
         searchEnhancementState.header.includes("搜索结果"),
@@ -2451,6 +2605,7 @@ async function main() {
             restoredArchivedState,
             outputScrollState,
             terminalLaunchState,
+            embeddedTerminalState,
             searchEnhancementState,
             markdownEnhancementState,
             lightboxState,
@@ -2515,6 +2670,7 @@ async function main() {
             "29-image-lightbox.png",
             "30-export-menu.png",
             "31-prompt-templates.png",
+            "32-embedded-terminal.png",
           ],
           viewport: "1520x960",
           note: "Renderer smoke test used the typed in-browser test fixture. Backend protocol tests run separately against the installed official Codex CLI.",

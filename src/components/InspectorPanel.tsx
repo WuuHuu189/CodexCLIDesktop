@@ -43,8 +43,15 @@ import {
 } from "../lib/format";
 import { ApprovalCenter } from "./ApprovalCenter";
 import { DiffView } from "./DiffView";
+import { TerminalPanel } from "./TerminalPanel";
 
-type InspectorTab = "activity" | "files" | "changes" | "context" | "approvals";
+type InspectorTab =
+  | "activity"
+  | "files"
+  | "changes"
+  | "context"
+  | "terminal"
+  | "approvals";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -769,6 +776,7 @@ export function InspectorPanel({
   refreshKey,
   onRespond,
   onOpenSettings,
+  onOpenExternalTerminal,
 }: {
   workspacePath: string | null;
   thread: ThreadRecord | null;
@@ -778,8 +786,10 @@ export function InspectorPanel({
   refreshKey: number;
   onRespond: (id: string | number, response: unknown) => void;
   onOpenSettings: () => void;
+  onOpenExternalTerminal: (path: string) => void;
 }) {
   const [tab, setTab] = useState<InspectorTab>("activity");
+  const [terminalMounted, setTerminalMounted] = useState(false);
   const threadEvents = useMemo(
     () =>
       events.filter((event) => {
@@ -812,6 +822,7 @@ export function InspectorPanel({
     { id: "files", label: "文件", icon: <FileCode2 size={14} /> },
     { id: "changes", label: "变更", icon: <GitCompareArrows size={14} /> },
     { id: "context", label: "上下文", icon: <Info size={14} /> },
+    { id: "terminal", label: "终端", icon: <TerminalSquare size={14} /> },
     {
       id: "approvals",
       label: "审批",
@@ -830,7 +841,12 @@ export function InspectorPanel({
             aria-selected={tab === item.id}
             key={item.id}
             className={tab === item.id ? "is-active" : ""}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              setTab(item.id);
+              if (item.id === "terminal") {
+                setTerminalMounted(true);
+              }
+            }}
             title={item.label}
           >
             {item.icon}
@@ -847,7 +863,11 @@ export function InspectorPanel({
           </button>
         ))}
       </div>
-      <div className="inspector__content">
+      <div
+        className={`inspector__content ${
+          tab === "terminal" ? "inspector__content--terminal" : ""
+        }`}
+      >
         {tab === "activity" && <ActivityPanel events={threadEvents} thread={thread} />}
         {tab === "files" && (
           <FilesPanel workspacePath={workspacePath} refreshKey={refreshKey} />
@@ -879,6 +899,19 @@ export function InspectorPanel({
                 compact
               />
             )}
+          </div>
+        )}
+        {terminalMounted && (
+          <div
+            className={`inspector__terminal ${
+              tab === "terminal" ? "" : "is-hidden"
+            }`}
+          >
+            <TerminalPanel
+              active={tab === "terminal"}
+              workspacePath={workspacePath}
+              onOpenExternal={onOpenExternalTerminal}
+            />
           </div>
         )}
       </div>

@@ -108,6 +108,14 @@ const api: CodexDesktopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.openInEditor, path, preferredEditor),
   openTerminal: (path) =>
     ipcRenderer.invoke(IPC_CHANNELS.openTerminal, path),
+  createTerminal: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.createTerminal, input),
+  writeTerminal: (id, data) =>
+    ipcRenderer.invoke(IPC_CHANNELS.writeTerminal, id, data),
+  resizeTerminal: (id, cols, rows) =>
+    ipcRenderer.invoke(IPC_CHANNELS.resizeTerminal, id, cols, rows),
+  disposeTerminal: (id) =>
+    ipcRenderer.invoke(IPC_CHANNELS.disposeTerminal, id),
   openFilePath: (path) => ipcRenderer.invoke(IPC_CHANNELS.openFilePath, path),
   revealPath: (path) => ipcRenderer.invoke(IPC_CHANNELS.revealPath, path),
   openExternal: (url) => ipcRenderer.invoke(IPC_CHANNELS.openExternal, url),
@@ -136,6 +144,10 @@ const api: CodexDesktopApi = {
   installUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.installUpdate),
   onUpdateState: (listener) =>
     subscribe(IPC_CHANNELS.updateState, listener),
+  onTerminalData: (listener) =>
+    subscribe(IPC_CHANNELS.terminalData, listener),
+  onTerminalExit: (listener) =>
+    subscribe(IPC_CHANNELS.terminalExit, listener),
 };
 
 contextBridge.exposeInMainWorld("codexDesktop", api);

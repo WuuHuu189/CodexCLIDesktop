@@ -2428,6 +2428,7 @@ export default function App() {
                 void handleRespondServerRequest(id, response)
               }
               onOpenSettings={() => openSettings()}
+              onOpenExternalTerminal={(path) => void handleOpenTerminal(path)}
             />
           )}
         </div>

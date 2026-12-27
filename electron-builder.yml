@@ -2,6 +2,7 @@ appId: com.codexdesktop.app
 productName: Codex CLI Desktop
 copyright: Copyright © 2026
 asar: true
+npmRebuild: false
 electronDist: .electron-dist/electron-v45.8.2-win32-x64.zip
 directories:
   output: release
@@ -19,6 +20,12 @@ files:
   - dist-electron/**/*
   - "!dist-electron/**/*.map"
   - package.json
+  - node_modules/@homebridge/node-pty-prebuilt-multiarch/package.json
+  - node_modules/@homebridge/node-pty-prebuilt-multiarch/lib/**/*
+  - node_modules/@homebridge/node-pty-prebuilt-multiarch/prebuilds/win32-x64/**/*
+asarUnpack:
+  - node_modules/@homebridge/node-pty-prebuilt-multiarch/lib/**/*
+  - node_modules/@homebridge/node-pty-prebuilt-multiarch/prebuilds/win32-x64/**/*
 win:
   icon: build/icon.ico
   target:

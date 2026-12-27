@@ -22,6 +22,7 @@ import type {
   ProjectImportInput,
   ServerRequestEnvelope,
   SkillEnablementInput,
+  TerminalCreateInput,
   ThreadListQuery,
   ThreadStartInput,
   TurnStartInput,
@@ -29,11 +30,15 @@ import type {
 import { IPC_CHANNELS } from "../src/shared/contracts";
 import { CodexService } from "./codex/codexService";
 import { DesktopService } from "./desktop/desktopService";
+import { TerminalService } from "./terminal/terminalService";
 import { UpdateService } from "./updater/updateService";
 
 const currentDirectory = __dirname;
 const codexService = new CodexService();
 const desktopService = new DesktopService();
+const terminalService = new TerminalService({
+  resolveCwd: (targetPath) => desktopService.resolveAuthorizedDirectory(targetPath),
+});
 
 let mainWindow: BrowserWindow | null = null;
 let allowWindowClose = false;
@@ -473,6 +478,22 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.openTerminal, (_event, targetPath: string) =>
     desktopService.openTerminal(targetPath),
   );
+  ipcMain.handle(
+    IPC_CHANNELS.createTerminal,
+    (_event, input: TerminalCreateInput) => terminalService.create(input),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.writeTerminal,
+    (_event, id: string, data: string) => terminalService.write(id, data),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.resizeTerminal,
+    (_event, id: string, cols: number, rows: number) =>
+      terminalService.resize(id, cols, rows),
+  );
+  ipcMain.handle(IPC_CHANNELS.disposeTerminal, (_event, id: string) =>
+    terminalService.dispose(id),
+  );
   ipcMain.handle(IPC_CHANNELS.openFilePath, (_event, targetPath: string) =>
     desktopService.openFilePath(targetPath),
   );
@@ -591,6 +612,12 @@ function bindServiceEvents(): void {
   updateService.on("state", (state) => {
     sendToRenderer(IPC_CHANNELS.updateState, state);
   });
+  terminalService.on("data", (event) => {
+    sendToRenderer(IPC_CHANNELS.terminalData, event);
+  });
+  terminalService.on("exit", (event) => {
+    sendToRenderer(IPC_CHANNELS.terminalExit, event);
+  });
 }
 
 function createWindow(): void {
@@ -694,6 +721,7 @@ function createWindow(): void {
 
   mainWindow.on("closed", () => {
     clearApprovalAttention();
+    terminalService.disposeAll();
     mainWindow = null;
   });
 
@@ -739,6 +767,7 @@ if (!singleInstanceLock) {
     allowWindowClose = true;
     updateService.stopPeriodicChecks();
     clearApprovalAttention();
+    terminalService.disposeAll();
     void codexService.stop();
   });
 

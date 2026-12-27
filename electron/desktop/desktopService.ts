@@ -439,26 +439,33 @@ export class DesktopService {
     return error === "";
   }
 
-  async openTerminal(targetPath: string): Promise<boolean> {
+  async resolveAuthorizedDirectory(targetPath: string): Promise<string> {
     if (!targetPath?.trim()) {
       throw new Error("当前没有可用的项目目录。");
     }
     const resolved = path.resolve(targetPath);
-    if (!(await fileExists(resolved))) {
+    const realPath = await fs.realpath(resolved).catch(() => {
       throw new Error(`项目目录不存在：${resolved}`);
-    }
-    const realPath = await fs.realpath(resolved);
+    });
     const stat = await fs.stat(realPath);
     if (!stat.isDirectory()) {
       throw new Error("终端只能从项目目录或会话工作目录打开。");
     }
-    const normalized = normalizeForComparison(realPath);
-    const allowed = [...this.allowedRoots].some((root) =>
-      isWithinRoot(normalized, root),
+    const candidates = [
+      normalizeForComparison(resolved),
+      normalizeForComparison(realPath),
+    ];
+    const allowed = candidates.some((candidate) =>
+      [...this.allowedRoots].some((root) => isWithinRoot(candidate, root)),
     );
     if (!allowed) {
       throw new Error("目录不在已授权的工作区内。");
     }
+    return realPath;
+  }
+
+  async openTerminal(targetPath: string): Promise<boolean> {
+    const realPath = await this.resolveAuthorizedDirectory(targetPath);
 
     const candidates =
       process.platform === "win32"
