@@ -23,6 +23,7 @@ import {
   Search,
   ShieldAlert,
   Sun,
+  TerminalSquare,
   Trash2,
   X,
 } from "lucide-react";
@@ -152,6 +153,7 @@ export function Sidebar({
   onDeleteThread,
   onRevealPath,
   onCopyText,
+  onOpenTerminal,
   onOpenApproval,
   onOpenCompletion,
   searchFocusSignal,
@@ -190,6 +192,7 @@ export function Sidebar({
   onDeleteThread: (thread: ThreadRecord) => void;
   onRevealPath: (targetPath: string) => void;
   onCopyText: (text: string, label: string) => void;
+  onOpenTerminal: (targetPath: string) => void;
   onOpenApproval: (threadId: string | null) => void;
   onOpenCompletion: (threadId: string) => void;
   searchFocusSignal: number;
@@ -204,6 +207,8 @@ export function Sidebar({
   } | null>(null);
   const selectedProject =
     projects.find((project) => project.id === selectedProjectId) ?? null;
+  const terminalPath =
+    currentThread?.cwd || selectedProject?.roots[0]?.path || null;
   const pinnedProjectSet = useMemo(() => new Set(pinnedProjectIds), [pinnedProjectIds]);
   const pinnedThreadSet = useMemo(() => new Set(pinnedThreadIds), [pinnedThreadIds]);
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -364,6 +369,13 @@ export function Sidebar({
           onSelect: () => onRevealPath(root),
         },
         {
+          id: "open-project-terminal",
+          label: "在项目目录打开终端",
+          icon: <TerminalSquare size={14} />,
+          disabled: !root,
+          onSelect: () => onOpenTerminal(root),
+        },
+        {
           id: "copy-project-path",
           label: "复制项目路径",
           icon: <Copy size={14} />,
@@ -426,6 +438,7 @@ export function Sidebar({
     onForkThread,
     onManageProject,
     onNewThreadInProject,
+    onOpenTerminal,
     onRenameThread,
     onRevealPath,
     onToggleProjectPin,
@@ -546,15 +559,35 @@ export function Sidebar({
             <Folder size={14} />
             工作区
           </span>
-          <button
-            type="button"
-            className="icon-button icon-button--small"
-            onClick={onAddProject}
-            title="添加本地项目"
-            aria-label="添加本地项目"
-          >
-            <FolderPlus size={15} />
-          </button>
+          <div className="sidebar-section__actions">
+            <button
+              type="button"
+              className="icon-button icon-button--small"
+              onClick={() => {
+                if (terminalPath) {
+                  onOpenTerminal(terminalPath);
+                }
+              }}
+              disabled={!terminalPath}
+              title={
+                terminalPath
+                  ? `在终端打开 ${terminalPath}`
+                  : "请先选择项目或对话"
+              }
+              aria-label="在当前目录打开终端"
+            >
+              <TerminalSquare size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-button icon-button--small"
+              onClick={onAddProject}
+              title="添加本地项目"
+              aria-label="添加本地项目"
+            >
+              <FolderPlus size={15} />
+            </button>
+          </div>
         </div>
         <div className="project-list">
           {!normalizedQuery && (

@@ -2,7 +2,7 @@
 
 一个面向 Windows 的现代 Codex CLI 图形工作台。它不重新实现 Agent、模型调用或工具执行器，而是由 Electron 主进程启动本机官方 `codex app-server`，通过当前版本生成的 JSON-RPC 协议绑定驱动真实会话、回合、工具事件、审批、配置与历史记录。
 
-当前交付版本：`0.6.0`  
+当前交付版本：`0.6.1`  
 已验证内核：`codex-cli 0.179.0`（Windows x64）  
 最近更新：2026-12-26
 
@@ -19,15 +19,15 @@
 已生成的 Windows 安装器：
 
 ```text
-release\Codex-CLI-Desktop-0.6.0-x64-Setup.exe
+release\Codex-CLI-Desktop-0.6.1-x64-Setup.exe
 ```
 
 - 大小：约 124 MB（NSIS，x64）
-- SHA-256：`5935CCAA60EED9ABC8C3110CB06D0A28CF6B1AF826280CFF9FDEDEFBAA904566`
+- SHA-256：`EAEC88DD73E4D6A58B5B23F7D7924F8B6BFDA6793E67318F39A8D856441EEA8A`
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
-- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.6.0-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
-- 分享包大小约 124 MB，SHA-256：`884B14FCB7F6D1FE2F65DDF3C64557CDF8D48AE3CDA622F1C93F7AD7C4D4C421`。
+- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.6.1-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
+- 分享包大小约 124 MB，SHA-256：`C42141162035DFBF0B04AD8EF549168325FFB63C35003A5FEAF75B113D3A1B21`。
 
 应用首次启动会自动寻找官方 Codex CLI，并直接使用其原有 `CODEX_HOME`、登录状态、配置、会话与 Skills，不需要重新登录或导入会话。
 
@@ -72,9 +72,9 @@ npm run protocol:generate # 从本机官方 CLI 重新生成协议绑定与 Sche
 3. 提交代码并创建与版本一致的标签，例如：
 
    ```powershell
-   git tag v0.6.0
+   git tag v0.6.1
    git push origin main
-   git push origin v0.6.0
+   git push origin v0.6.1
    ```
 
 4. GitHub Actions 会校验标签和说明、运行单元测试/构建/UI 冒烟、生成 NSIS、blockmap、`latest.yml`、校验 SHA-512 与资产名，然后先上传到草稿 Release，最后正式发布。
@@ -120,7 +120,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 
 1. App Server 使用 stdio 上的 JSON Lines；请求与响应采用 `{ id, method, params }` / `{ id, result | error }`，通知为 `{ method, params }`。消息体不需要 `jsonrpc` 字段。
 2. 客户端先发送 `initialize`，声明 `experimentalApi: true`、`requestAttestation: false`、`requiredHumanApproval: true`，再发送 `initialized`。
-3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.6.0)`。
+3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.6.1)`。
 4. 主题/流式事件由 `item/started`、`item/completed`、`item/agentMessage/delta`、`item/commandExecution/outputDelta`、`item/reasoning/*`、`turn/diff/updated`、`turn/completed` 等通知提供。
 5. 审批是服务端发起的请求：主路径为 `item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/permissions/requestApproval`、`item/tool/requestUserInput`、`mcpServer/elicitation/request`；适配层也保留 `execCommandApproval`、`applyPatchApproval` 兼容。
 6. 会话管理使用 `thread/start`、`thread/read`、`thread/list`、`thread/resume`、`thread/fork`、`thread/name/set`、`thread/archive`、`thread/unarchive`、`thread/delete`、`thread/search`、`thread/turns/list`。
@@ -324,6 +324,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 可拖动 Inspector 边界 | 已实现 | 300–620 px；与侧栏一起按窗口尺寸自动限制，保证对话区至少约 480 px |
 | 布局宽度持久化 | 已实现 | 左右宽度写入本机 `codex-desktop-sidebar-width` / `codex-desktop-inspector-width` |
 | 大量项目/对话查找 | 已实现 | 项目名/路径搜索、官方全文会话搜索、项目分组、命中高亮、打开后定位首个匹配、置顶排序与右键高频操作 |
+| 当前目录打开终端 | 已实现 | 侧栏“工作区”标题按钮与项目右键菜单可在会话 cwd/项目根目录启动 Windows Terminal（如已安装）或 PowerShell；仅允许已授权工作区路径 |
 | 背景图片本地持久化 | 已实现 | 使用 IndexedDB 保存 Blob，重启后恢复；不写入 Codex 配置、会话或源码目录 |
 | 一键生成分享包 | 已实现 | `npm run share` 生成包含安装器与中文使用说明的 ZIP，不包含个人数据 |
 | GitHub 一键更新 | 已实现 | `electron-updater` 检查公开 GitHub Releases；显示功能简介、手动下载、进度与安全重启安装；不后台自动下载 |
@@ -344,7 +345,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | `npm run verify:update` | 通过；确认 `latest.yml`、`app-update.yml`、安装器资产名、blockmap、Release 说明、ASAR 版本与 SHA-512 全部一致 |
 | Windows 目录打包 | 通过；`release\win-unpacked`，排除 source map 后 `app.asar` 约 6.6 MB（Mermaid/KaTeX 分块随包本地提供） |
 | Windows NSIS 安装包 | 通过；生成约 123 MB 安装器及 blockmap |
-| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.6.0-Share.zip`，约 123 MB，含安装器、完整使用指南与中文分享说明 |
+| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.6.1-Share.zip`，约 124 MB，含安装器、完整使用指南与中文分享说明 |
 
 测试隔离原则：真实 App Server 测试使用临时/工作区内独立 `CODEX_HOME`，没有复制用户 `auth.json`，没有改动原始 `.codex/config.toml`、安装或会话数据库；临时目录在测试后清理。
 
@@ -469,6 +470,13 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 - **搜索增强**：结果按项目分组、显示数量、高亮命中词；打开结果后定位首个正文匹配位置。
 - **长对话窗口**：默认渲染最近 30 轮，每次按 20 轮加载更早历史，降低长会话 DOM 与高亮开销。
 - **验证**：15 个测试文件、51 项单元测试通过；真实 0.179.0 服务测试 7 项；UI 冒烟测试 31 张截图。
+
+### 0.6.1 更新：MCP 状态修正与当前目录终端
+
+- **MCP 状态识别**：当官方 App Server 的 `runtimeStatus` 为 `null` 但已发现工具时，界面显示“已连接”而不是“未知状态”；存在 `toolsError` 时显示“启动失败”。
+- **当前目录终端**：侧栏“工作区”标题新增终端按钮，优先使用当前会话 cwd，否则使用选中项目根目录；项目右键菜单也提供“在项目目录打开终端”。
+- **终端启动策略**：Windows 优先尝试 Windows Terminal，未安装时使用 PowerShell，再回退 `cmd.exe`；仅在官方项目白名单或已授权工作区内启动。
+- **验证**：界面回归覆盖“runtimeStatus 为空但工具已加载”的 MCP 卡片，以及侧栏终端按钮传入正确工作目录。
 
 其他已知事项：
 

@@ -439,6 +439,61 @@ export class DesktopService {
     return error === "";
   }
 
+  async openTerminal(targetPath: string): Promise<boolean> {
+    if (!targetPath?.trim()) {
+      throw new Error("当前没有可用的项目目录。");
+    }
+    const resolved = path.resolve(targetPath);
+    if (!(await fileExists(resolved))) {
+      throw new Error(`项目目录不存在：${resolved}`);
+    }
+    const realPath = await fs.realpath(resolved);
+    const stat = await fs.stat(realPath);
+    if (!stat.isDirectory()) {
+      throw new Error("终端只能从项目目录或会话工作目录打开。");
+    }
+    const normalized = normalizeForComparison(realPath);
+    const allowed = [...this.allowedRoots].some((root) =>
+      isWithinRoot(normalized, root),
+    );
+    if (!allowed) {
+      throw new Error("目录不在已授权的工作区内。");
+    }
+
+    const candidates =
+      process.platform === "win32"
+        ? [
+            { command: "wt.exe", args: ["-d", realPath], cwd: realPath },
+            {
+              command: "powershell.exe",
+              args: ["-NoLogo", "-NoExit"],
+              cwd: realPath,
+            },
+            { command: "cmd.exe", args: ["/K"], cwd: realPath },
+          ]
+        : process.platform === "darwin"
+          ? [{ command: "open", args: ["-a", "Terminal", realPath], cwd: realPath }]
+          : [
+              {
+                command: "x-terminal-emulator",
+                args: [],
+                cwd: realPath,
+              },
+            ];
+    for (const candidate of candidates) {
+      if (
+        await this.launchVisibleCommand(
+          candidate.command,
+          candidate.args,
+          candidate.cwd,
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   async openFilePath(targetPath: string): Promise<void> {
     if (!targetPath?.trim()) {
       throw new Error("引用路径为空。");
@@ -631,6 +686,39 @@ export class DesktopService {
     } catch {
       return false;
     }
+  }
+
+  private launchVisibleCommand(
+    command: string,
+    args: string[],
+    cwd: string,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value: boolean) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        resolve(value);
+      };
+      try {
+        const child = spawn(command, args, {
+          cwd,
+          detached: true,
+          stdio: "ignore",
+          windowsHide: false,
+        });
+        child.once("error", () => finish(false));
+        child.once("spawn", () => {
+          child.unref();
+          finish(true);
+        });
+        setTimeout(() => finish(false), 1_500);
+      } catch {
+        finish(false);
+      }
+    });
   }
 }
 

@@ -470,6 +470,9 @@ function registerIpcHandlers(): void {
     (_event, targetPath: string, preferredEditor?: string) =>
       desktopService.openInEditor(targetPath, preferredEditor),
   );
+  ipcMain.handle(IPC_CHANNELS.openTerminal, (_event, targetPath: string) =>
+    desktopService.openTerminal(targetPath),
+  );
   ipcMain.handle(IPC_CHANNELS.openFilePath, (_event, targetPath: string) =>
     desktopService.openFilePath(targetPath),
   );

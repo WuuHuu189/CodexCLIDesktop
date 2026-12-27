@@ -43,6 +43,7 @@ async function installMockBridge(page) {
       installedUpdates: 0,
       capabilityActions: [],
       exports: [],
+      terminalOpens: [],
     };
     const models = [
       {
@@ -185,7 +186,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> CodexCLIDesktop@0.6.0 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 15 test files passed\n\u001b[32m✓\u001b[0m 51 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.6.1 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 15 test files passed\n\u001b[32m✓\u001b[0m 51 tests passed\n",
             },
             {
               id: "file-1",
@@ -323,7 +324,7 @@ async function installMockBridge(page) {
       mcpServers: [
         {
           name: "docs",
-          runtimeStatus: "connected",
+          runtimeStatus: null,
           pluginId: null,
           httpOrigin: null,
           tools: { search: { description: "Search official docs" }, read: { description: "Read page" } },
@@ -829,6 +830,10 @@ async function installMockBridge(page) {
       }),
       getGitDiff: async () => ({ isRepository: true, staged: "", unstaged: diffText, combined: "── 工作区 ──\n" + diffText, error: null }),
       openInEditor: async () => true,
+      openTerminal: async (targetPath) => {
+        listeners.terminalOpens.push(targetPath);
+        return true;
+      },
       openFilePath: async (targetPath) => {
         window.__mock.openedFiles = window.__mock.openedFiles || [];
         window.__mock.openedFiles.push(targetPath);
@@ -1322,6 +1327,10 @@ async function main() {
       toolResult:
         document.querySelector(".capability-test-box .json-output")
           ?.textContent || "",
+      docsStatus:
+        Array.from(document.querySelectorAll(".capability-mcp-item"))
+          .find((item) => item.textContent?.includes("docs"))
+          ?.querySelector(".settings-list-item__meta")?.textContent || "",
     }));
     await page.waitForTimeout(180);
     await page.screenshot({
@@ -1791,6 +1800,17 @@ async function main() {
         ),
       };
     });
+    await page.getByLabel("在当前目录打开终端").click();
+    await page.waitForFunction(
+      () => window.__mock.listeners.terminalOpens.length > 0,
+    );
+    const terminalLaunchState = await page.evaluate(() => ({
+      paths: [...window.__mock.listeners.terminalOpens],
+      buttonTitle:
+        document
+          .querySelector('button[aria-label="在当前目录打开终端"]')
+          ?.getAttribute("title") || "",
+    }));
     await page.evaluate(() => {
       const markdown = [
         "## 文档渲染增强",
@@ -2198,6 +2218,8 @@ async function main() {
       mcpSettingsText.includes("docs") &&
         mcpSettingsText.includes("github") &&
         mcpCapabilityState.text.includes("添加 MCP Server") &&
+        mcpCapabilityState.docsStatus.includes("已连接") &&
+        !mcpCapabilityState.docsStatus.includes("未知状态") &&
         mcpCapabilityState.actions.includes("mcp-tool:docs:search") &&
         mcpCapabilityState.toolResult.includes("mock result docs/search") &&
         skillsCapabilityState.text.includes("添加扫描目录") &&
@@ -2301,6 +2323,8 @@ async function main() {
         outputScrollState.scrollBehavior === "auto" &&
         outputScrollState.overflowAnchor === "none" &&
         outputScrollState.finalTextVisible,
+      terminalLaunchState.paths.includes("D:\\WuuHuu Harness") &&
+        terminalLaunchState.buttonTitle.includes("D:\\WuuHuu Harness"),
       searchEnhancementState.group.includes("WuuHuu Harness") &&
         searchEnhancementState.highlighted.toLowerCase() === "design" &&
         searchEnhancementState.header.includes("搜索结果"),
@@ -2426,6 +2450,7 @@ async function main() {
             archivedGuardState,
             restoredArchivedState,
             outputScrollState,
+            terminalLaunchState,
             searchEnhancementState,
             markdownEnhancementState,
             lightboxState,

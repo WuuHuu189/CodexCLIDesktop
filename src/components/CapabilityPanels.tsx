@@ -129,6 +129,39 @@ function optionalNumber(value: string): number | null {
   return Number.isFinite(number) && number > 0 ? number : null;
 }
 
+function mcpStatusView(server: McpServerRecord): {
+  key: string;
+  label: string;
+} {
+  const toolCount = Object.keys(server.tools).length;
+  if (server.toolsError) {
+    return { key: "failed", label: "启动失败" };
+  }
+  const runtime = (server.runtimeStatus || "").toLowerCase();
+  if (
+    runtime === "authenticationrequired" ||
+    server.authStatus === "authenticationRequired"
+  ) {
+    return { key: "authenticationRequired", label: "需要认证" };
+  }
+  if (
+    ["connected", "ready", "running"].includes(runtime) ||
+    toolCount > 0
+  ) {
+    return { key: "connected", label: "已连接" };
+  }
+  if (["starting", "startingup", "loading"].includes(runtime)) {
+    return { key: "starting", label: "启动中" };
+  }
+  if (["failed", "error"].includes(runtime)) {
+    return { key: "failed", label: "启动失败" };
+  }
+  if (server.runtimeStatus) {
+    return { key: server.runtimeStatus, label: server.runtimeStatus };
+  }
+  return { key: "unknown", label: "未报告状态" };
+}
+
 interface McpFormState {
   name: string;
   transport: "stdio" | "http";
@@ -544,6 +577,7 @@ export function McpCapabilityPanel({
           const config = configByName.get(name);
           const detail = details[name] ?? server;
           const toolNames = Object.keys(detail.tools);
+          const statusView = mcpStatusView(detail);
           const resources = detail.resources
             .map((resource) => {
               if (!resource || typeof resource !== "object") {
@@ -560,7 +594,7 @@ export function McpCapabilityPanel({
             <details className="settings-list-item capability-mcp-item" key={name} open={editingName === name}>
               <summary>
                 <div className="settings-list-item__main">
-                  <span className={`status-dot status-dot--${server.runtimeStatus || "unknown"}`} />
+                  <span className={`status-dot status-dot--${statusView.key}`} />
                   <div>
                     <strong>{name}</strong>
                     <span>
@@ -575,7 +609,7 @@ export function McpCapabilityPanel({
                 <div className="settings-list-item__meta">
                   <span>{toolNames.length} tools</span>
                   <span>{server.authStatus || "unknown"}</span>
-                  <span>{server.runtimeStatus || "未知状态"}</span>
+                  <span>{statusView.label}</span>
                   <ChevronDown size={15} />
                 </div>
               </summary>

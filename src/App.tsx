@@ -1689,6 +1689,21 @@ export default function App() {
     }
   };
 
+  const handleOpenTerminal = async (targetPath: string) => {
+    try {
+      const opened = await window.codexDesktop.openTerminal(targetPath);
+      if (!opened) {
+        throw new Error("未找到可用的 Windows 终端程序。");
+      }
+      notify(`已在终端打开：${shortPath(targetPath, 64)}`, "success");
+    } catch (error) {
+      notify(
+        `无法打开终端：${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+    }
+  };
+
   const openRenameThread = (target: ThreadRecord | null) => {
     if (!target) {
       return;
@@ -2025,6 +2040,7 @@ export default function App() {
           }
           onRevealPath={(targetPath) => void handleRevealPath(targetPath)}
           onCopyText={(text, label) => void handleCopyText(text, label)}
+          onOpenTerminal={(targetPath) => void handleOpenTerminal(targetPath)}
           onOpenApproval={(threadId) => {
             if (threadId) {
               void openApprovalThread(threadId);

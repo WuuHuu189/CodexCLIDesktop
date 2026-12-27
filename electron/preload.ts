@@ -106,6 +106,8 @@ const api: CodexDesktopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.getGitDiff, path, file),
   openInEditor: (path, preferredEditor) =>
     ipcRenderer.invoke(IPC_CHANNELS.openInEditor, path, preferredEditor),
+  openTerminal: (path) =>
+    ipcRenderer.invoke(IPC_CHANNELS.openTerminal, path),
   openFilePath: (path) => ipcRenderer.invoke(IPC_CHANNELS.openFilePath, path),
   revealPath: (path) => ipcRenderer.invoke(IPC_CHANNELS.revealPath, path),
   openExternal: (url) => ipcRenderer.invoke(IPC_CHANNELS.openExternal, url),

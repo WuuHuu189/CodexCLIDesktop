@@ -698,6 +698,7 @@ export interface CodexDesktopApi {
   getGitStatus(path: string): Promise<GitStatus>;
   getGitDiff(path: string, file?: string | null): Promise<GitDiff>;
   openInEditor(path: string, preferredEditor?: string): Promise<boolean>;
+  openTerminal(path: string): Promise<boolean>;
   openFilePath(path: string): Promise<void>;
   revealPath(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
@@ -779,6 +780,7 @@ export const IPC_CHANNELS = {
   getGitStatus: "desktop:getGitStatus",
   getGitDiff: "desktop:getGitDiff",
   openInEditor: "desktop:openInEditor",
+  openTerminal: "desktop:openTerminal",
   openFilePath: "desktop:openFilePath",
   revealPath: "desktop:revealPath",
   openExternal: "desktop:openExternal",
