@@ -22,7 +22,8 @@
 release\Codex-CLI-Desktop-0.7.1-x64-Setup.exe
 ```
 
-- 本工作区验证构建：126,429,264 字节（约 121 MB，NSIS，x64）；SHA-256：`8DF56E557234BDC334E432C893BC9FDD92D0F7EF8D8661D37B95D4BA6BEDBA33`
+- GitHub Release 发布包：126,898,042 字节（约 121 MB，NSIS，x64）；SHA-256：`8b6e6324ee9f7357c8085b77a890f0a653aefb850ffec172b7cb4b7f2d952c1a`
+- 本工作区验证构建：126,429,264 字节；SHA-256：`8DF56E557234BDC334E432C893BC9FDD92D0F7EF8D8661D37B95D4BA6BEDBA33`（不同构建的 PE 时间戳/压缩结果会使哈希不同，两者均已通过 `verify:update`）
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
 - 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.7.1-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
@@ -346,7 +347,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | `npm run verify:update` | 通过；确认 `latest.yml`、`app-update.yml`、安装器资产名、blockmap、Release 说明、ASAR 版本与 SHA-512 全部一致 |
 | Windows 目录打包 | 通过；`release\win-unpacked`，`app.asar` 约 7.4 MB，另含 `app.asar.unpacked` 中的原生 node-pty/ConPTY 二进制约 6.4 MB |
 | 原生 PTY 运行 | 通过；分别用 Electron 45 开发运行时与 `release\win-unpacked` 打包运行时启动 PowerShell，`ELECTRON_PTY_OK` / `PACKAGED_PTY_OK` 均返回 |
-| Windows NSIS 安装包 | 通过；本地生成 `Codex-CLI-Desktop-0.7.1-x64-Setup.exe`（126,429,264 字节）及 blockmap，并通过 `verify:update` |
+| Windows NSIS 安装包 | 通过；本地构建 126,429,264 字节，GitHub Actions 发布版本 126,898,042 字节；两者均含 blockmap 并通过 `verify:update` |
 | 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.7.1-Share.zip`，126,220,391 字节，含安装器、完整使用指南与中文分享说明 |
 
 测试隔离原则：真实 App Server 测试使用临时/工作区内独立 `CODEX_HOME`，没有复制用户 `auth.json`，没有改动原始 `.codex/config.toml`、安装或会话数据库；临时目录在测试后清理。
