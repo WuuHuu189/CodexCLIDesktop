@@ -48,6 +48,7 @@ import { ApprovalCenter, requestThreadId } from "./components/ApprovalCenter";
 import { Composer } from "./components/Composer";
 import { ConversationView } from "./components/ConversationView";
 import { InspectorPanel } from "./components/InspectorPanel";
+import { NewYearDialog } from "./components/NewYearDialog";
 import { SettingsCenter } from "./components/SettingsCenter";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
@@ -78,6 +79,11 @@ import {
   updateBannerTitle,
   updateNotesSummary,
 } from "./lib/updatePresentation";
+import {
+  getPendingNewYearCampaign,
+  markNewYearCampaignSeen,
+  type NewYearCampaign,
+} from "./lib/newYearCampaign";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -357,6 +363,10 @@ export default function App() {
   const [completionAlerts, setCompletionAlerts] = useState<CompletionAlert[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
+  const [newYearCampaign, setNewYearCampaign] =
+    useState<NewYearCampaign | null>(() =>
+      getPendingNewYearCampaign(new Date(), localStorage),
+    );
   const [selectedThreadArchived, setSelectedThreadArchived] = useState(false);
   const [restoringArchived, setRestoringArchived] = useState(false);
 
@@ -400,6 +410,15 @@ export default function App() {
     window.setTimeout(() => {
       setToasts((current) => current.filter((toast) => toast.id !== id));
     }, tone === "error" ? 6_000 : 3_800);
+  }, []);
+
+  const dismissNewYearCampaign = useCallback(() => {
+    setNewYearCampaign((campaign) => {
+      if (campaign) {
+        markNewYearCampaignSeen(campaign, localStorage);
+      }
+      return null;
+    });
   }, []);
 
   const scheduleScrollToBottom = useCallback(() => {
@@ -1045,6 +1064,13 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (newYearCampaign) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          dismissNewYearCampaign();
+        }
+        return;
+      }
       const control = event.ctrlKey || event.metaKey;
       if (!control) {
         return;
@@ -1074,7 +1100,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
     // The handler reads stable setters and refs; modal/settings are intentional dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modal, settingsOpen]);
+  }, [dismissNewYearCampaign, modal, newYearCampaign, settingsOpen]);
 
   useEffect(() => {
     scheduleScrollToBottom();
@@ -2682,6 +2708,13 @@ export default function App() {
             )}
           </div>
         </div>
+      )}
+
+      {newYearCampaign && (
+        <NewYearDialog
+          campaign={newYearCampaign}
+          onDismiss={dismissNewYearCampaign}
+        />
       )}
 
       <div className="toast-stack" aria-live="polite">

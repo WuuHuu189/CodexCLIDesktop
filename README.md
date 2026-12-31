@@ -2,9 +2,9 @@
 
 一个面向 Windows 的现代 Codex CLI 图形工作台。它不重新实现 Agent、模型调用或工具执行器，而是由 Electron 主进程启动本机官方 `codex app-server`，通过当前版本生成的 JSON-RPC 协议绑定驱动真实会话、回合、工具事件、审批、配置与历史记录。
 
-当前交付版本：`0.7.0`  
+当前交付版本：`0.7.1`  
 已验证内核：`codex-cli 0.179.0`（Windows x64）  
-最近更新：2026-12-27
+最近更新：2026-12-31
 
 完整操作说明见：[使用指南.md](使用指南.md)
 
@@ -19,15 +19,14 @@
 已生成的 Windows 安装器：
 
 ```text
-release\Codex-CLI-Desktop-0.7.0-x64-Setup.exe
+release\Codex-CLI-Desktop-0.7.1-x64-Setup.exe
 ```
 
-- GitHub Release 发布包：126,895,089 字节（约 121 MB，NSIS，x64）；SHA-256：`f1ecc9ce517d230cab29403e318a1cc9ce6149be95cf7efcec12c03d7809bf61`
-- 本工作区验证构建：126,426,247 字节；SHA-256：`4049631C66C0B3E8172BBDF5376E07E0CCA462188B154D5FBD5B1A1E1DB3869D`（不同构建的 PE 时间戳/压缩结果会使哈希不同，两者均已通过 `verify:update`）
+- 本工作区验证构建：126,429,264 字节（约 121 MB，NSIS，x64）；SHA-256：`8DF56E557234BDC334E432C893BC9FDD92D0F7EF8D8661D37B95D4BA6BEDBA33`
 - 安装方式：双击后选择安装目录，默认创建桌面与开始菜单快捷方式。
 - 当前安装包未配置商业代码签名证书；Windows SmartScreen 可能提示未知发布者。
-- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.7.0-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
-- 分享包大小约 121 MB（126,217,328 字节），SHA-256：`E3C5FA7E99B9379545E44AA60E0E2EE9CA61534BE90077A8E1141B1325D9E6C4`。
+- 可直接转发给朋友的分享包：`release\Codex-CLI-Desktop-0.7.1-Share.zip`（包含安装器、`使用指南.md` 与 `README-分享版.txt`）。
+- 分享包大小约 121 MB（126,220,391 字节），SHA-256：`20392E49C6613445693CDA09EFD846A8439F3657169AC66EFF5822281E013D16`。
 
 应用首次启动会自动寻找官方 Codex CLI，并直接使用其原有 `CODEX_HOME`、登录状态、配置、会话与 Skills，不需要重新登录或导入会话。
 
@@ -54,7 +53,7 @@ npm run dist           # 生成 NSIS 安装包
 npm run release:publish # 构建、生成更新文件并发布到 GitHub Releases
 npm run verify:update  # 校验 latest.yml、app-update.yml、安装器与 SHA-512
 npm run share          # 生成可直接转发给朋友的 ZIP 分享包
-npm run test           # 55 项单元测试
+npm run test           # 59 项单元测试
 npm run test:service   # 真实 App Server 的 CodexService 集成测试
 npm run test:integration # 真实 App Server 的原始 JSON-RPC 冒烟测试
 npm run ui:smoke       # 无窗口 Edge 渲染/交互冒烟与截图
@@ -72,9 +71,9 @@ npm run protocol:generate # 从本机官方 CLI 重新生成协议绑定与 Sche
 3. 提交代码并创建与版本一致的标签，例如：
 
    ```powershell
-   git tag v0.7.0
+   git tag v0.7.1
    git push origin main
-   git push origin v0.7.0
+   git push origin v0.7.1
    ```
 
 4. GitHub Actions 会校验标签和说明、运行单元测试/构建/UI 冒烟、生成 NSIS、blockmap、`latest.yml`、校验 SHA-512 与资产名，然后先上传到草稿 Release，最后正式发布。
@@ -120,7 +119,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 
 1. App Server 使用 stdio 上的 JSON Lines；请求与响应采用 `{ id, method, params }` / `{ id, result | error }`，通知为 `{ method, params }`。消息体不需要 `jsonrpc` 字段。
 2. 客户端先发送 `initialize`，声明 `experimentalApi: true`、`requestAttestation: false`、`requiredHumanApproval: true`，再发送 `initialized`。
-3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.7.0)`。
+3. 真实 `initialize` 返回 `userAgent`、`codexHome`、`platformFamily`、`platformOs`；测试用户代理包含 `codex_cli_desktop/0.179.0` 与客户端标识 `(codex_cli_desktop; 0.7.1)`。
 4. 主题/流式事件由 `item/started`、`item/completed`、`item/agentMessage/delta`、`item/commandExecution/outputDelta`、`item/reasoning/*`、`turn/diff/updated`、`turn/completed` 等通知提供。
 5. 审批是服务端发起的请求：主路径为 `item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/permissions/requestApproval`、`item/tool/requestUserInput`、`mcpServer/elicitation/request`；适配层也保留 `execCommandApproval`、`applyPatchApproval` 兼容。
 6. 会话管理使用 `thread/start`、`thread/read`、`thread/list`、`thread/resume`、`thread/fork`、`thread/name/set`、`thread/archive`、`thread/unarchive`、`thread/delete`、`thread/search`、`thread/turns/list`。
@@ -326,6 +325,7 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | 大量项目/对话查找 | 已实现 | 项目名/路径搜索、官方全文会话搜索、项目分组、命中高亮、打开后定位首个匹配、置顶排序与右键高频操作 |
 | 当前目录内嵌终端 | 已实现 | 右侧“终端”页签直接从会话 cwd 或项目根目录启动真实 PowerShell，支持交互输入、彩色输出、回滚、重启与尺寸同步；切到其他 Inspector 页签不会终止会话，切换工作区时自动重启到新目录；仅允许已授权工作区路径 |
 | 当前目录外部终端 | 已实现 | 继续保留侧栏“工作区”标题按钮与项目右键菜单，可从会话 cwd/项目根目录启动 Windows Terminal（如已安装）或 PowerShell；内嵌终端工具栏也提供“外部打开” |
+| 新年问候弹窗 | 已实现 | 每年本地时间 12 月 31 日至次年 1 月 4 日首次打开时显示一次“下一年份新年快乐”；关闭后记录 `codex-desktop-new-year-seen`，同一跨年活动不再重复，下一年活动 ID 更新后重新显示；适配深浅主题、减少动态效果并支持按钮、背景和 `Esc` 关闭 |
 | 背景图片本地持久化 | 已实现 | 使用 IndexedDB 保存 Blob，重启后恢复；不写入 Codex 配置、会话或源码目录 |
 | 一键生成分享包 | 已实现 | `npm run share` 生成包含安装器与中文使用说明的 ZIP，不包含个人数据 |
 | GitHub 一键更新 | 已实现 | `electron-updater` 检查公开 GitHub Releases；显示功能简介、手动下载、进度与安全重启安装；不后台自动下载 |
@@ -339,15 +339,15 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | --- | --- |
 | `npm run typecheck` | 通过，0 个 TypeScript 错误 |
 | `npm run build` | 通过；Vite 主包约 2.01 MB（gzip 约 633 KB），Mermaid 使用动态分包，KaTeX 字体随包本地提供 |
-| `npm test` | 16 个测试文件、55 项通过；新增终端服务尺寸归一化、Shell 选择、PTY 事件转发、输入/缩放与清理测试，并保留对话导出、长对话窗口、提示词模板、Mermaid/KaTeX、更新、citation、主题色、背景色、Diff 与线程 reducer 覆盖 |
+| `npm test` | 17 个测试文件、59 项通过；新增新年活动日期边界、每个跨年周期仅弹一次、下一年重新显示与存储异常降级测试，并保留终端、对话导出、长对话窗口、提示词模板、Mermaid/KaTeX、更新、citation、主题色、背景色、Diff 与线程 reducer 覆盖 |
 | `npm run test:integration` | 通过；真实 `codex.exe 0.179.0`：initialize、model/list、account/read、config/read、permissionProfile/list、project/list、thread/list、skills/list、experimentalFeature/list、server/diagnostics、thread/start 及重命名/归档/恢复/删除均成功 |
 | `npm run test:service` | 7 项通过；真实 `CodexService`：原有会话/写锁/归档流程、Hooks 与 Plugin 目录读取、隔离 `CODEX_HOME` 下的 MCP 配置写入、读取、删除与重载 |
-| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增内嵌终端输入/输出、切页保留会话、重启、尺寸同步和外部终端入口回归；保留搜索分组高亮、Mermaid/公式、图片灯箱、导出、提示词模板、能力中心、滚动修复、审批、更新与归档等覆盖；32 张截图 |
+| `npm run ui:smoke` | 通过；无窗口 Edge，1520×960；新增新年弹窗视觉、焦点、按钮/关闭键、同一活动跨日不重复、下一年重新显示、1 月 5 日过期隐藏；保留内嵌终端、搜索分组高亮、Mermaid/公式、图片灯箱、导出、提示词模板、能力中心、滚动修复、审批、更新与归档等覆盖；33 张截图 |
 | `npm run verify:update` | 通过；确认 `latest.yml`、`app-update.yml`、安装器资产名、blockmap、Release 说明、ASAR 版本与 SHA-512 全部一致 |
 | Windows 目录打包 | 通过；`release\win-unpacked`，`app.asar` 约 7.4 MB，另含 `app.asar.unpacked` 中的原生 node-pty/ConPTY 二进制约 6.4 MB |
 | 原生 PTY 运行 | 通过；分别用 Electron 45 开发运行时与 `release\win-unpacked` 打包运行时启动 PowerShell，`ELECTRON_PTY_OK` / `PACKAGED_PTY_OK` 均返回 |
-| Windows NSIS 安装包 | 通过；本地生成 `Codex-CLI-Desktop-0.7.0-x64-Setup.exe`（126,426,247 字节），GitHub Actions 发布版本为 126,895,089 字节；两者均含 blockmap 并通过 `verify:update` |
-| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.7.0-Share.zip`，126,217,328 字节，含安装器、完整使用指南与中文分享说明 |
+| Windows NSIS 安装包 | 通过；本地生成 `Codex-CLI-Desktop-0.7.1-x64-Setup.exe`（126,429,264 字节）及 blockmap，并通过 `verify:update` |
+| 分享 ZIP | 通过；`release\Codex-CLI-Desktop-0.7.1-Share.zip`，126,220,391 字节，含安装器、完整使用指南与中文分享说明 |
 
 测试隔离原则：真实 App Server 测试使用临时/工作区内独立 `CODEX_HOME`，没有复制用户 `auth.json`，没有改动原始 `.codex/config.toml`、安装或会话数据库；临时目录在测试后清理。
 
@@ -488,6 +488,13 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 - **打包修正**：保留预编译原生 PTY 模块到 `app.asar.unpacked`，关闭针对带空格项目路径失败的强制重编译，并验证打包运行时能真实启动 PowerShell。
 - **验证**：16 个测试文件、55 项单元测试通过；Electron/打包运行时 ConPTY 实测通过；32 张界面截图与内嵌终端完整交互回归通过。
 
+### 0.7.1 更新：新年祝福弹窗
+
+- **定时问候**：每年本地时间 12 月 31 日至次年 1 月 4 日，首次打开应用时先显示独立的新年祝福弹窗，并自动显示下一年年份。
+- **每个跨年活动只弹一次**：关闭后把 `2026-new-year` 这样的活动 ID 写入本机 `codex-desktop-new-year-seen`；同一活动窗口内换日或重启都不再重复，下一年使用新活动 ID 后会重新出现。
+- **关闭与主题适配**：支持主按钮、右上角关闭、点击背景和 `Esc`；适配深色/浅色、自定义主题色及“减少动态效果”，不需要联网资源。
+- **验证**：17 个测试文件、59 项单元测试通过；33 张界面截图通过，并固定时钟验证 12 月 31 日显示、同一活动 1 月 1 日不重复、2027 年底重新显示及 1 月 5 日过期隐藏。
+
 其他已知事项：
 
 - 安装包未签名，正式分发应配置 EV/OV 证书与时间戳。
@@ -582,3 +589,5 @@ codex app-server generate-json-schema --experimental --out protocol/schema
 | ![导出菜单](docs/screenshots/30-export-menu.png) | ![提示词模板](docs/screenshots/31-prompt-templates.png) |
 
 ![右侧 Inspector 内嵌 PowerShell 终端，保留原外部终端入口](docs/screenshots/32-embedded-terminal.png)
+
+![每年 12 月 31 日至 1 月 4 日首次打开时的 2027 新年祝福弹窗](docs/screenshots/33-new-year-greeting.png)

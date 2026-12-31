@@ -24,8 +24,11 @@ function browserExecutable() {
 // preload bridge so the renderer can be exercised in a regular headless
 // browser. Protocol and backend behavior are covered by integration-smoke and
 // codexService.integration.test.ts against the real App Server.
-async function installMockBridge(page) {
-  await page.addInitScript(() => {
+async function installMockBridge(page, { markNewYearSeen = true } = {}) {
+  await page.addInitScript(({ markNewYearSeen }) => {
+    if (markNewYearSeen) {
+      localStorage.setItem("codex-desktop-new-year-seen", "2026-new-year");
+    }
     const now = Math.floor(Date.now() / 1000);
     const threadId = "019b-test-thread-approval-flow";
     let requestCounter = 90;
@@ -194,7 +197,7 @@ async function installMockBridge(page) {
               exitCode: 0,
               durationMs: 4120,
               aggregatedOutput:
-                "\u001b[2m> CodexCLIDesktop@0.7.0 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 16 test files passed\n\u001b[32m✓\u001b[0m 55 tests passed\n",
+                "\u001b[2m> CodexCLIDesktop@0.7.1 typecheck\u001b[0m\n> tsc --noEmit\n\n\u001b[32m✓\u001b[0m 17 test files passed\n\u001b[32m✓\u001b[0m 59 tests passed\n",
             },
             {
               id: "file-1",
@@ -956,7 +959,36 @@ async function installMockBridge(page) {
       onTerminalData(listener) { listeners.terminalData.push(listener); return unsubscribe(); },
       onTerminalExit(listener) { listeners.terminalExit.push(listener); return unsubscribe(); },
     };
-  });
+  }, { markNewYearSeen });
+}
+
+async function installMockClock(page, initialNowMs) {
+  await page.addInitScript((fixedNowMs) => {
+    const NativeDate = Date;
+    let fixedNow = fixedNowMs;
+    try {
+      const stored = Number(localStorage.getItem("__codex_ui_mock_now"));
+      if (Number.isFinite(stored) && stored > 0) {
+        fixedNow = stored;
+      }
+    } catch {
+      // The initial script may run before a readable origin is available.
+    }
+    class MockDate extends NativeDate {
+      constructor(...args) {
+        if (args.length === 0) {
+          super(fixedNow);
+        } else {
+          super(...args);
+        }
+      }
+
+      static now() {
+        return fixedNow;
+      }
+    }
+    window.Date = MockDate;
+  }, initialNowMs);
 }
 
 async function main() {
@@ -2332,8 +2364,131 @@ async function main() {
       renderedTurns: document.querySelectorAll(".conversation .turn").length,
       buttonVisible: Boolean(document.querySelector(".turn-load-earlier")),
     }));
+    const newYearPage = await browser.newPage({
+      viewport: { width: 1520, height: 960 },
+      deviceScaleFactor: 1,
+    });
+    newYearPage.on("pageerror", (error) =>
+      errors.push(`new-year pageerror: ${error.message}`),
+    );
+    newYearPage.on("console", (message) => {
+      if (message.type() === "error") {
+        errors.push(`new-year console: ${message.text()}`);
+      }
+    });
+    await installMockClock(
+      newYearPage,
+      new Date(2026, 11, 31, 9, 0, 0).getTime(),
+    );
+    await installMockBridge(newYearPage, { markNewYearSeen: false });
+    await newYearPage.goto("http://127.0.0.1:4173", {
+      waitUntil: "networkidle",
+    });
+    await newYearPage.waitForSelector(".new-year-dialog");
+    await newYearPage.waitForTimeout(450);
+    const newYearInitial = await newYearPage.evaluate(() => ({
+      visible: Boolean(document.querySelector(".new-year-dialog")),
+      title: document.querySelector("#new-year-title")?.textContent || "",
+      targetYear:
+        document.querySelector(".new-year-dialog__emblem strong")?.textContent ||
+        "",
+      dates:
+        document.querySelector(".new-year-dialog__dates")?.textContent || "",
+      role: document.querySelector(".new-year-dialog")?.getAttribute("role"),
+      modal: document
+        .querySelector(".new-year-dialog")
+        ?.getAttribute("aria-modal"),
+      primary:
+        document.querySelector(".new-year-dialog__primary")?.textContent || "",
+      hasClose: Boolean(document.querySelector(".new-year-dialog__close")),
+      focused:
+        document.activeElement?.classList.contains("new-year-dialog__primary") ||
+        false,
+      text: document.querySelector(".new-year-dialog")?.textContent || "",
+      seen: localStorage.getItem("codex-desktop-new-year-seen"),
+    }));
+    await newYearPage.screenshot({
+      path: path.join(screenshotDir, "33-new-year-greeting.png"),
+    });
+    await newYearPage
+      .getByRole("button", { name: "带着好运继续" })
+      .click();
+    await newYearPage.waitForSelector(".new-year-dialog", {
+      state: "detached",
+    });
+    const newYearSeenAfterDismiss = await newYearPage.evaluate(() =>
+      localStorage.getItem("codex-desktop-new-year-seen"),
+    );
+
+    await newYearPage.evaluate((nextNow) => {
+      localStorage.setItem("__codex_ui_mock_now", String(nextNow));
+    }, new Date(2027, 0, 1, 9, 0, 0).getTime());
+    await newYearPage.reload({ waitUntil: "networkidle" });
+    await newYearPage.waitForSelector(".app-shell");
+    await newYearPage.waitForTimeout(180);
+    const sameCampaignNextDayVisible = await newYearPage.evaluate(() =>
+      Boolean(document.querySelector(".new-year-dialog")),
+    );
+
+    await newYearPage.evaluate((nextNow) => {
+      localStorage.setItem("__codex_ui_mock_now", String(nextNow));
+    }, new Date(2027, 11, 31, 9, 0, 0).getTime());
+    await newYearPage.reload({ waitUntil: "networkidle" });
+    await newYearPage.waitForSelector(".new-year-dialog");
+    const nextYearGreeting = await newYearPage.evaluate(() => ({
+      title: document.querySelector("#new-year-title")?.textContent || "",
+      targetYear:
+        document.querySelector(".new-year-dialog__emblem strong")?.textContent ||
+        "",
+    }));
+    await newYearPage
+      .getByRole("button", { name: "关闭新年祝福" })
+      .click();
+    await newYearPage.waitForSelector(".new-year-dialog", {
+      state: "detached",
+    });
+    const nextYearSeen = await newYearPage.evaluate(() =>
+      localStorage.getItem("codex-desktop-new-year-seen"),
+    );
+
+    await newYearPage.evaluate((nextNow) => {
+      localStorage.setItem("__codex_ui_mock_now", String(nextNow));
+    }, new Date(2028, 0, 5, 9, 0, 0).getTime());
+    await newYearPage.reload({ waitUntil: "networkidle" });
+    await newYearPage.waitForSelector(".app-shell");
+    await newYearPage.waitForTimeout(180);
+    const expiredCampaignVisible = await newYearPage.evaluate(() =>
+      Boolean(document.querySelector(".new-year-dialog")),
+    );
+    await newYearPage.close();
+    const newYearGreetingState = {
+      initial: newYearInitial,
+      seenAfterDismiss: newYearSeenAfterDismiss,
+      sameCampaignNextDayVisible,
+      nextYearGreeting,
+      nextYearSeen,
+      expiredCampaignVisible,
+    };
     const required = [
       checks.title.includes("Codex CLI Desktop"),
+      newYearGreetingState.initial.visible &&
+        newYearGreetingState.initial.title.includes("新年快乐") &&
+        newYearGreetingState.initial.targetYear === "2027" &&
+        newYearGreetingState.initial.dates.includes("2026") &&
+        newYearGreetingState.initial.dates.includes("2027") &&
+        newYearGreetingState.initial.role === "dialog" &&
+        newYearGreetingState.initial.modal === "true" &&
+        newYearGreetingState.initial.primary.includes("带着好运继续") &&
+        newYearGreetingState.initial.hasClose &&
+        newYearGreetingState.initial.focused &&
+        newYearGreetingState.initial.text.includes("2027") &&
+        newYearGreetingState.initial.seen === null &&
+        newYearGreetingState.seenAfterDismiss === "2026-new-year" &&
+        newYearGreetingState.sameCampaignNextDayVisible === false &&
+        newYearGreetingState.nextYearGreeting.title.includes("新年快乐") &&
+        newYearGreetingState.nextYearGreeting.targetYear === "2028" &&
+        newYearGreetingState.nextYearSeen === "2027-new-year" &&
+        newYearGreetingState.expiredCampaignVisible === false,
       checks.conversation.includes("已修复连续审批时的队列消费问题"),
       checks.conversation.includes("正在核对"),
       citationState.count === 2 &&
@@ -2606,6 +2761,7 @@ async function main() {
             outputScrollState,
             terminalLaunchState,
             embeddedTerminalState,
+            newYearGreetingState,
             searchEnhancementState,
             markdownEnhancementState,
             lightboxState,
@@ -2671,6 +2827,7 @@ async function main() {
             "30-export-menu.png",
             "31-prompt-templates.png",
             "32-embedded-terminal.png",
+            "33-new-year-greeting.png",
           ],
           viewport: "1520x960",
           note: "Renderer smoke test used the typed in-browser test fixture. Backend protocol tests run separately against the installed official Codex CLI.",
